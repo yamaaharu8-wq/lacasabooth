@@ -578,10 +578,14 @@
                 <p style="font-size: 0.8rem; color: #64748b;">(Admin: Tekan tombol 'Y' di keyboard untuk Acc)</p>
             </div>
 
+            <div id="status-menunggu-qris-dinamis" style="display: none; background: #eff6ff; color: #1d4ed8; border: 2px dashed #93c5fd; border-radius: 14px; padding: 10px 14px; font-size: 0.88rem; font-weight: 700; margin-bottom: 12px; pointer-events: none;">
+                ⏳ Menunggu pembayaran QRIS diterima otomatis...
+            </div>
+
             <div id="payment-buttons" style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
-                <button onclick="batalkanPaymentExtra()" class="btn-aksi" style="background: #f1f5f9; color: #475569; border: none; flex: 1; padding: 12px;">Batal</button>
-                <button onclick="pilihTunai()" class="btn-aksi" style="background: #fef9c3; color: #ca8a04; border: none; flex: 1; padding: 12px;">Tunai 💵</button>
-                <button onclick="simulasikanPaymentSukses()" class="btn-aksi btn-pastel-green" style="width: 100%; border: none; padding: 14px; margin-top: 5px;">Sudah Bayar (QRIS) ✅</button>
+                <button type="button" onclick="batalkanPaymentExtra()" class="btn-aksi" style="background: #f1f5f9; color: #475569; border: none; flex: 1; padding: 12px;">Batal</button>
+                <button type="button" id="btn-tunai-extra" onclick="pilihTunai()" class="btn-aksi" style="background: #fef9c3; color: #ca8a04; border: none; flex: 1; padding: 12px;">Tunai 💵</button>
+                <button type="button" id="btn-sudah-bayar-qris" onclick="konfirmasiBayarManualStatis()" class="btn-aksi btn-pastel-green" style="display: none; width: 100%; border: none; padding: 14px; margin-top: 5px;">Sudah Bayar (QRIS) ✅</button>
             </div>
         </div>
     </div>
@@ -731,6 +735,13 @@ socket.on('capture-error', (data) => {
             try {
                 await fetch('/api/start-session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: currentSessionId }) });
                 const resSet = await fetch('/api/settings'); const dataSet = await resSet.json();
+                const showPose = dataSet.global?.showPoseGuide !== false;
+const pipBox = document.querySelector('.pip-video');
+if (pipBox) {
+    pipBox.style.display = showPose ? 'block' : 'none';
+    const pipVid = pipBox.querySelector('video');
+    if (!showPose && pipVid) pipVid.pause();
+}
                 const resQris = await fetch('/api/settings/qris'); const dataQris = await resQris.json();
                 
                 if (dataSet.global?.liveViewBrightness) settingKecerahanLV = dataSet.global.liveViewBrightness;
@@ -1404,80 +1415,162 @@ document.getElementById('mode-retake-manual').style.display = 'flex';
             } 
         }
 
+        const EXTRA_MODAL_ID = 'paymentModalOverlay'; // Di newspaper.html ganti jadi: 'modalPaymentExtraPastel'
+        let isExtraPaymentDynamic = false;
+        let currentExtraOrderId = null;
+        let extraPaymentCompleted = false;
+
+        // Tangkap sinyal lunas instan dari Webhook Cloudflare/Payment Gateway
+        if (typeof socket !== 'undefined') {
+            socket.on('payment-success', (data) => {
+                if (currentExtraOrderId && data && data.orderId === currentExtraOrderId) {
+                    selesaikanPembayaranExtra();
+                }
+            });
+        }
+
         async function prosesCetakFinal() {
             if (isEventBerbayar && jumlahCetakDipilih > 1) {
-                let biayaTambahan = (jumlahCetakDipilih - 1) * hargaExtraCetakPerLembar;
-                document.getElementById('payment-text-info').innerHTML = `Selesaikan pembayaran untuk <b>${jumlahCetakDipilih - 1} lembar tambahan</b> sebesar <br><b style="font-size:2rem; color:#1e293b; margin-top:10px; display:block;">Rp ${biayaTambahan.toLocaleString('id-ID')}</b>`;
-                
+                const biayaTambahan = (jumlahCetakDipilih - 1) * hargaExtraCetakPerLembar;
+                document.getElementById('payment-text-info').innerHTML = `Silakan selesaikan pembayaran untuk <b>${jumlahCetakDipilih - 1} lembar tambahan</b> sebesar <br><b style="font-size:1.8rem; color:var(--ink);">Rp ${biayaTambahan.toLocaleString('id-ID')}</b>`;
+
                 const qrisImg = document.getElementById('qris-image-preview');
-                qrisImg.style.display = 'block'; qrisImg.src = ''; qrisImg.alt = 'Memuat QRIS...';
-                
-                document.getElementById('qris-section').style.display = 'block'; 
-                document.getElementById('payment-buttons').style.display = 'flex'; 
+                const btnSudahBayar = document.getElementById('btn-sudah-bayar-qris');
+                const btnTunai = document.getElementById('btn-tunai-extra');
+                const statusDinamis = document.getElementById('status-menunggu-qris-dinamis');
+
+                // Kunci semua tombol cetak sejak awal sebelum status QRIS selesai dimuat
+                isExtraPaymentDynamic = true;
+                currentExtraOrderId = null;
+                extraPaymentCompleted = false;
+                if (btnSudahBayar) { btnSudahBayar.style.display = 'none'; btnSudahBayar.disabled = true; }
+                if (statusDinamis) statusDinamis.style.display = 'none';
+                if (btnTunai) btnTunai.style.display = 'flex';
+
+                qrisImg.style.display = 'block';
+                qrisImg.src = '';
+                qrisImg.alt = 'Memuat QRIS...';
+
+                document.getElementById('qris-section').style.display = 'block';
+                document.getElementById('payment-buttons').style.display = 'flex';
                 document.getElementById('cash-validation-section').style.display = 'none';
-                
-                // PANGGIL ID MODAL PASTEL YANG BARU
-                document.getElementById('modalPaymentExtraPastel').style.display = 'flex';
+                document.getElementById(EXTRA_MODAL_ID).style.display = 'flex';
 
                 try {
-                    const resSetting = await fetch('/api/settings/qris');
+                    const resSetting = await fetch(`/api/settings/qris?t=${Date.now()}`);
                     const qrisSetting = await resSetting.json();
 
                     if (qrisSetting.type === 'static') {
-                        try {
-                            const resImg = await fetch(`/api/get-qris?t=${Date.now()}`);
-                            const dataImg = await resImg.json();
-                            if(dataImg.success) qrisImg.src = dataImg.url; 
-                            else qrisImg.src = `/assets/qris_static.png?t=${Date.now()}`;
-                        } catch(e) { qrisImg.src = `/assets/qris_static.png?t=${Date.now()}`; }
-                        
-                        document.getElementById('payment-text-info').innerHTML += `<br><span style="font-size:0.9rem; color:#64748b;">(Harap klik "Sudah Bayar" setelah transfer)</span>`;
+                        isExtraPaymentDynamic = false;
+                        if (typeof qrisBase64Tersemat !== 'undefined' && qrisBase64Tersemat) {
+                            qrisImg.src = qrisBase64Tersemat;
+                        } else {
+                            try {
+                                const resImg = await fetch(`/api/get-qris?t=${Date.now()}`);
+                                const dataImg = await resImg.json();
+                                qrisImg.src = dataImg.success ? dataImg.url : `/assets/qris_static.png?t=${Date.now()}`;
+                            } catch (_) {
+                                qrisImg.src = `/assets/qris_static.png?t=${Date.now()}`;
+                            }
+                        }
+                        if (btnSudahBayar) { btnSudahBayar.style.display = 'flex'; btnSudahBayar.disabled = false; }
+                        document.getElementById('payment-text-info').innerHTML += `<br><span style="font-size:0.9rem; color:#666;">(Harap klik "Sudah Bayar" setelah berhasil transfer)</span>`;
                     } else {
+                        // MODE QRIS DINAMIS: Tombol "Sudah Bayar" disembunyikan permanen
+                        isExtraPaymentDynamic = true;
+                        if (btnSudahBayar) { btnSudahBayar.style.display = 'none'; btnSudahBayar.disabled = true; }
+                        // if (btnTunai) btnTunai.style.display = 'none'; // Hapus '//' di depan jika ingin menyembunyikan tombol Tunai juga
+
                         const response = await fetch(`/api/payment/qris-dynamic?amount=${biayaTambahan}`);
                         const data = await response.json();
-                        
+
                         if (data.success) {
-                            qrisImg.src = data.qrImage; cekStatusPembayaranExtra(data.orderId); 
+                            currentExtraOrderId = data.orderId;
+                            qrisImg.src = data.qrImage;
+                            if (statusDinamis) {
+                                statusDinamis.innerText = "⏳ Menunggu pembayaran QRIS diterima otomatis...";
+                                statusDinamis.style.display = 'block';
+                            }
+                            cekStatusPembayaranExtra(data.orderId);
                         } else {
                             document.getElementById('payment-text-info').innerHTML = `<br><b style="color:#ef4444; font-size:1.1rem;">Gagal membuat QRIS:<br>${data.message}</b>`;
-                            qrisImg.style.display = 'none'; setTimeout(() => { batalkanPaymentExtra(); }, 3000);
+                            qrisImg.style.display = 'none';
+                            setTimeout(() => { batalkanPaymentExtra(); }, 3000);
                         }
                     }
                 } catch (error) {
+                    console.error("Error fetch QRIS:", error);
                     document.getElementById('payment-text-info').innerHTML = `<br><b style="color:#ef4444; font-size:1.1rem;">Kesalahan koneksi server saat memuat QRIS.</b>`;
-                    qrisImg.style.display = 'none'; setTimeout(() => { batalkanPaymentExtra(); }, 3000);
+                    qrisImg.style.display = 'none';
+                    setTimeout(() => { batalkanPaymentExtra(); }, 3000);
                 }
-            } else { jalankanPerintahCetakKePrinter(); }
+            } else {
+                jalankanPerintahCetakKePrinter();
+            }
         }
-        
+
         function cekStatusPembayaranExtra(orderId) {
             if (intervalCekPembayaranExtra) clearInterval(intervalCekPembayaranExtra);
+
             intervalCekPembayaranExtra = setInterval(async () => {
+                if (!currentExtraOrderId || currentExtraOrderId !== orderId) {
+                    clearInterval(intervalCekPembayaranExtra);
+                    return;
+                }
                 try {
                     const response = await fetch(`/api/payment/check-status/${orderId}?t=${Date.now()}`);
                     const data = await response.json();
-                    
-                    if (data.success && (data.status === 'settlement' || data.status === 'capture')) {
-                        clearInterval(intervalCekPembayaranExtra); simulasikanPaymentSukses(); 
+
+                    if (data.success && (data.status === 'settlement' || data.status === 'capture' || data.status === 'PAID')) {
+                        clearInterval(intervalCekPembayaranExtra);
+                        selesaikanPembayaranExtra();
                     } else if (data.success && (data.status === 'expire' || data.status === 'cancel')) {
-                        clearInterval(intervalCekPembayaranExtra); alert("⚠️ Waktu pembayaran QRIS Extra habis atau dibatalkan."); batalkanPaymentExtra(); 
+                        clearInterval(intervalCekPembayaranExtra);
+                        alert("⚠️ Waktu pembayaran QRIS Extra telah habis atau dibatalkan.");
+                        batalkanPaymentExtra();
                     }
-                } catch (error) { console.error("Gagal cek status:", error); }
-            }, 3000); 
+                } catch (error) {
+                    console.error("Gagal cek status pembayaran extra:", error);
+                }
+            }, 3000);
         }
 
-        function pilihTunai() { document.getElementById('qris-section').style.display = 'none'; document.getElementById('payment-buttons').style.display = 'none'; document.getElementById('cash-validation-section').style.display = 'flex'; window.addEventListener('keydown', validasiAdminKeyListener); }
-        function validasiAdminKeyListener(e) { if (e.key === 'y' || e.key === 'Y') { window.removeEventListener('keydown', validasiAdminKeyListener); simulasikanPaymentSukses(); } }
-        
-        function batalkanPaymentExtra() { 
-            if (intervalCekPembayaranExtra) clearInterval(intervalCekPembayaranExtra); 
-            // TUTUP MODAL PASTEL YANG BARU
-            document.getElementById('modalPaymentExtraPastel').style.display = 'none'; 
-            window.removeEventListener('keydown', validasiAdminKeyListener); 
+        function pilihTunai() {
+            document.getElementById('qris-section').style.display = 'none';
+            document.getElementById('payment-buttons').style.display = 'none';
+            const statusDinamis = document.getElementById('status-menunggu-qris-dinamis');
+            if (statusDinamis) statusDinamis.style.display = 'none';
+            document.getElementById('cash-validation-section').style.display = 'flex';
+            window.addEventListener('keydown', validasiAdminKeyListener);
         }
-        
-        function simulasikanPaymentSukses() { batalkanPaymentExtra(); jalankanPerintahCetakKePrinter(); }
 
+        function validasiAdminKeyListener(e) {
+            if (e.key === 'y' || e.key === 'Y') {
+                window.removeEventListener('keydown', validasiAdminKeyListener);
+                selesaikanPembayaranExtra();
+            }
+        }
+
+        function batalkanPaymentExtra() {
+            if (intervalCekPembayaranExtra) clearInterval(intervalCekPembayaranExtra);
+            currentExtraOrderId = null;
+            document.getElementById(EXTRA_MODAL_ID).style.display = 'none';
+            window.removeEventListener('keydown', validasiAdminKeyListener);
+        }
+
+        // Khusus tombol manual "Sudah Bayar" — DIBLOKIR total jika mode Dinamis!
+        function konfirmasiBayarManualStatis() {
+            if (isExtraPaymentDynamic) return;
+            selesaikanPembayaranExtra();
+        }
+
+        // Fungsi tunggal pengeksekusi cetak setelah pembayaran terverifikasi (anti-double print)
+        function selesaikanPembayaranExtra() {
+            if (extraPaymentCompleted) return;
+            extraPaymentCompleted = true;
+            batalkanPaymentExtra();
+            jalankanPerintahCetakKePrinter();
+        }
         async function jalankanPerintahCetakKePrinter() { 
             let fileYangAkanDicetak = namaFileTerbaruToCetak; if (!fileYangAkanDicetak) { alert("⚠️ Sistem tidak menemukan nama file!"); return; }
             const btn = document.getElementById('btn-action-cetak'); btn.disabled = true; 

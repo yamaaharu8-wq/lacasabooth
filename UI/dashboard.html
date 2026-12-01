@@ -6,6 +6,7 @@
     <title>Lacasaphoto - Admin Dashboard</title>
     <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
     <link rel="stylesheet" href="/assets/theme.css">
    <style>
         * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Fredoka', sans-serif; }
@@ -371,63 +372,67 @@
         if (localStorage.getItem('saas_user_tier')) {
             document.getElementById('saas-login-overlay').style.display = 'none';
         }
+        const cachedLayout = localStorage.getItem('lacasa_dashboard_layout');
+        if (cachedLayout) document.body.setAttribute('data-layout', cachedLayout);
     </script>
-    <!-- Tombol Kembali Modern Mengambang -->
+   <!-- Tombol Kembali Modern Mengambang -->
     <a href="/event-manager.html" class="btn-floating-back" title="Kembali ke Event Manager">
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
             <line x1="19" y1="12" x2="5" y2="12"></line>
             <polyline points="12 19 5 12 12 5"></polyline>
         </svg>
     </a>
-    
+
     <button class="menu-toggle" onclick="toggleSidebar()">☰ Menu</button>
 
     <aside class="sidebar" id="app-sidebar">
         <div class="sidebar-header">
-            <div style="font-size: 3.5rem; margin-bottom: 5px; text-shadow: 3px 3px 0px var(--yellow); line-height: 1;">📸</div>
+            <div class="sidebar-logo-icon" style="font-size: 3.5rem; margin-bottom: 5px; text-shadow: 3px 3px 0px var(--yellow); line-height: 1;">📸</div>
             <h1>Lacasabooth</h1>
             <span class="badge-admin" id="teks-email-admin">Admin Panel</span>
+            <span class="badge-version" id="teks-versi-app">v...</span>
         </div>
-        
-        <div class="nav-label">Beranda</div>
-        <nav class="nav-menu">
-            <a class="nav-item active" onclick="bukaTab('tab-dashboard', this)"><span>🏠</span> Dashboard</a>
-        </nav>
 
-        <div class="nav-label">Pengaturan Studio</div>
-        <nav class="nav-menu">
-            <a class="nav-item" onclick="bukaTab('tab-timer', this)"><span>⏱️</span> Pengaturan Waktu</a>
-            <a class="nav-item" onclick="bukaTab('tab-hardware', this)"><span>🖥️</span> Hardware & Printer</a>
-            <a class="nav-item" onclick="bukaTab('tab-fitur-gif', this)"><span>🎬</span> Fitur GIF</a>
-            <a class="nav-item" onclick="bukaTab('tab-kamera-pro', this)"><span>📸</span> Kamera Pro (Canon)</a>
-            <a class="nav-item" onclick="bukaTab('tab-template', this)"><span>🖼️</span> Kelola Template</a>
-            <a class="nav-item" onclick="bukaTab('tab-tema', this)"><span>🎨</span> Tema & Tampilan</a>
-        </nav>
+        <div class="sidebar-nav-scroll" id="topbar-tabs-scroll">
+            <div class="nav-label">Beranda</div>
+            <nav class="nav-menu">
+                <a class="nav-item active" onclick="bukaTab('tab-dashboard', this)"><span>🏠</span> Dashboard</a>
+            </nav>
 
-        <div class="nav-label">Integrasi & Pembayaran</div>
-        <nav class="nav-menu">
-            <a class="nav-item" onclick="bukaTab('tab-subscription', this)"><span>⭐</span> Langganan (Subs)</a>
-            <a class="nav-item" onclick="bukaTab('tab-gdrive', this)"><span>☁️</span> Setelan G-Drive</a>
-            <a class="nav-item" onclick="bukaTab('tab-whatsapp', this)"><span>🤖</span> Bot WhatsApp</a>
-            <a class="nav-item" onclick="bukaTab('tab-qris', this)"><span>💳</span> QRIS Toko</a>
-            <a class="nav-item" onclick="bukaTab('tab-voucher', this)"><span>🎟️</span> Voucher & Diskon</a>
-        </nav>
+            <div class="nav-label">Pengaturan Studio</div>
+            <nav class="nav-menu">
+                <a class="nav-item" onclick="bukaTab('tab-timer', this)"><span>⏱️</span> Pengaturan Waktu</a>
+                <a class="nav-item" onclick="bukaTab('tab-hardware', this)"><span>🖥️</span> Hardware & Printer</a>
+                <a class="nav-item" onclick="bukaTab('tab-fitur-gif', this)"><span>🎬</span> Fitur GIF</a>
+                <a class="nav-item" onclick="bukaTab('tab-kamera-pro', this)"><span>📸</span> Kamera Pro (Canon)</a>
+                <a class="nav-item" onclick="bukaTab('tab-template', this)"><span>🖼️</span> Kelola Template</a>
+                <a class="nav-item" onclick="bukaTab('tab-tema', this)"><span>🎨</span> Tema & Tampilan</a>
+            </nav>
 
-        <div class="nav-label">Manajemen Data</div>
-        <nav class="nav-menu">
-            <a class="nav-item" onclick="window.location.href='/gallery.html'"><span>📁</span> Galeri Foto</a>
-            <a class="nav-item" onclick="bukaTab('tab-analytic', this)"><span>📊</span> Laporan Analitik</a>
-        </nav>
-        <div class="nav-label">Bantuan & Info</div>
-<nav class="nav-menu">
-    <a class="nav-item" onclick="bukaTab('tab-credit', this)">
-        <span>📞</span> Developer & Credit
-        <!-- Ini badge notifikasinya -->
-        <span class="badge-notif" id="badge-menu-update">Baru</span>
-    </a>
-</nav>
+            <div class="nav-label">Integrasi & Pembayaran</div>
+            <nav class="nav-menu">
+                <a class="nav-item" onclick="bukaTab('tab-subscription', this)"><span>⭐</span> Langganan (Subs)</a>
+                <a class="nav-item" onclick="bukaTab('tab-gdrive', this)"><span>☁️</span> Setelan G-Drive</a>
+                <a class="nav-item" onclick="bukaTab('tab-whatsapp', this)"><span>🤖</span> Bot WhatsApp</a>
+                <a class="nav-item" onclick="bukaTab('tab-qris', this)"><span>💳</span> QRIS Toko</a>
+                <a class="nav-item" onclick="bukaTab('tab-voucher', this)"><span>🎟️</span> Voucher & Diskon</a>
+            </nav>
+
+            <div class="nav-label">Manajemen Data</div>
+            <nav class="nav-menu">
+                <a class="nav-item" onclick="window.location.href='/gallery.html'"><span>📁</span> Galeri Foto</a>
+                <a class="nav-item" onclick="bukaTab('tab-analytic', this)"><span>📊</span> Laporan Analitik</a>
+            </nav>
+
+            <div class="nav-label">Bantuan & Info</div>
+            <nav class="nav-menu">
+                <a class="nav-item" onclick="bukaTab('tab-credit', this)">
+                    <span>📞</span> Developer & Credit
+                    <span class="badge-notif" id="badge-menu-update">Baru</span>
+                </a>
+            </nav>
+        </div>
     </aside>
-
     <main class="main-content" onclick="tutupSidebarMobile()">
         
         <div id="tab-dashboard" class="tab-panel active">
@@ -530,7 +535,7 @@
                     </div>
                     <div class="form-group">
     <label>Resolusi Kamera / Webcam / Capture Card</label>
-    <select id="sys-webcamResolution" onchange="if(window.simpanPengaturanSilent) window.simpanPengaturanSilent();">
+    <select id="sys-webcamResolution">
         <option value="1080p">🌟 Full HD — 1920 x 1080 (16:9 - Standar Lumix / Capture Card)</option>
         <option value="3:2">📸 Rasio Foto DSLR — 1620 x 1080 (3:2 - Proporsional Frame)</option>
         <option value="720p">⚡ HD Ready — 1280 x 720 (16:9 - Ringan & Cepat / Lumix USB)</option>
@@ -607,6 +612,12 @@
                 </div>
                 <div class="card">
                     <div class="card-header">🎥 Video Panduan Pose (PIP)</div>
+                    <div class="form-group" style="background: #ffffff; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--ink); margin-bottom: 12px;">
+                        <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; margin: 0; font-weight: 700; color: var(--ink); font-size: 0.88rem;">
+                            <span>👁️ Tampilkan Panduan Pose di Layar Kamera</span>
+                            <input type="checkbox" id="sys-showPoseGuide" checked style="width: 20px; height: 20px; accent-color: #10b981; cursor: pointer;">
+                        </label>
+                    </div>
                     <div class="guide-box" style="background: var(--yellow);">
                         <h4>Cara Upload Video:</h4>
                         <ol style="font-size:0.8rem;">
@@ -622,42 +633,74 @@
 
                 <div class="card" style="background: var(--blue);">
                     <div class="card-header" style="border-bottom-color: var(--ink);">🖨️ Pengaturan Printer</div>
+
+                    <!-- PANDUAN MINI LANGSUNG DI DASHBOARD -->
+                    <div class="guide-box" style="background: rgba(255,255,255,0.85); padding: 10px 12px; margin-bottom: 12px; font-size: 0.78rem;">
+                        <b>⚡ Setup Cepat (Tanpa Buka Settings Windows):</b>
+                        <ol style="margin: 4px 0 0 0; padding-left: 18px;">
+                            <li>Pilih printer fisik Anda di bawah (klik <b>➕ Duplikat</b> jika 1 printer dipakai untuk 4R &amp; A4).</li>
+                            <li>Klik <b>🎛️ Atur Kertas</b> &rarr; pilih ukuran kertas, kualitas, &amp; Borderless &rarr; <b>OK</b>.</li>
+                            <li>Klik <b>🖨️ Tes Cetak</b> untuk memastikan potongan pas.</li>
+                        </ol>
+                    </div>
                     
                     <!-- SAKLAR ON/OFF DUAL PRINTER (2 PRINTER BERGANTIAN) -->
-                    <div class="form-group" style="background: #ffffff; padding: 12px; border-radius: 12px; border: 2px solid var(--ink); margin-bottom: 12px;">
-                        <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; margin: 0; font-weight: 700; color: var(--ink);">
+                    <div class="form-group" style="background: #ffffff; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--ink); margin-bottom: 12px;">
+                        <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; margin: 0; font-weight: 700; color: var(--ink); font-size: 0.88rem;">
                             <span>🔀 Mode 2 Printer Bergantian (4R)</span>
-                            <input type="checkbox" id="sys-dualPrinterEnabled" style="width: 22px; height: 22px; accent-color: #10b981; cursor: pointer;" onchange="toggleDualPrinterUI()">
+                            <input type="checkbox" id="sys-dualPrinterEnabled" style="width: 20px; height: 20px; accent-color: #10b981; cursor: pointer;" onchange="toggleDualPrinterUI()">
                         </label>
-                        <p style="font-size: 0.76rem; color: #64748b; margin: 6px 0 0 0; line-height: 1.35;">
-                            Jika ON, perintah cetak akan dibagi bergantian: <b>Printer 1 ➔ Printer 2 ➔ Printer 1</b> (mengingat urutan terakhir lintas sesi).
-                        </p>
                     </div>
 
-                    <!-- PRINTER 1 (UTAMA) -->
-                    <div class="form-group" style="background: rgba(255,255,255,0.65); padding: 10px; border-radius: 10px; border: 2px dashed var(--ink);">
-                        <label id="label-printer-1">🖨️ Printer 1 Utama (Collage & Self Studio)</label>
+                    <!-- PRINTER 1 (UTAMA 4R) -->
+                    <div class="form-group" style="background: rgba(255,255,255,0.7); padding: 10px; border-radius: 10px; border: 2px dashed var(--ink);">
+                        <label id="label-printer-1">🖨️ Printer 1 Utama (4R — Collage &amp; Self Studio)</label>
                         <select id="sys-printer4R" style="font-weight: bold; margin-bottom: 8px;"></select>
-                        <div style="display: flex; gap: 5px;">
-                            <button type="button" onclick="bukaSetupPrinter('4R')" style="flex: 1; padding: 7px; border-radius: 8px; background: #fff; border: 2px solid var(--ink); font-weight: bold; cursor: pointer; font-size: 0.82rem;">⚙️ Setup</button>
-                            <button type="button" onclick="buatProfilPrinterBaru('sys-printer4R', this)" style="flex: 1; padding: 7px; border-radius: 8px; background: var(--yellow); color: var(--ink); border: 2px solid var(--ink); font-weight: bold; cursor: pointer; font-size: 0.82rem;">➕ Gandakan</button>
+                        <div style="display: flex; gap: 5px; flex-wrap: wrap;">
+                            <button type="button" onclick="bukaPreferensiPrinter('sys-printer4R', '4R')" style="flex: 1.2; padding: 7px; border-radius: 8px; background: #fff; border: 2px solid var(--ink); font-weight: bold; cursor: pointer; font-size: 0.78rem;">🎛️ Atur Kertas</button>
+                            <button type="button" onclick="tesCetakPrinter('sys-printer4R', '4R', this)" style="flex: 1; padding: 7px; border-radius: 8px; background: #dcfce7; color: #166534; border: 2px solid #16a34a; font-weight: bold; cursor: pointer; font-size: 0.78rem;">🖨️ Tes Cetak</button>
+                            <button type="button" onclick="buatProfilPrinterBaru('sys-printer4R', this)" style="flex: 1; padding: 7px; border-radius: 8px; background: var(--yellow); color: var(--ink); border: 2px solid var(--ink); font-weight: bold; cursor: pointer; font-size: 0.78rem;">➕ Duplikat</button>
                         </div>
                     </div>
 
                     <!-- PRINTER 2 (MUNCUL SAAT DUAL PRINTER ON) -->
                     <div id="box-printer-2" class="form-group" style="display: none; background: #dcfce7; padding: 10px; border-radius: 10px; border: 2px solid #16a34a;">
-                        <label style="color: #166534;">🖨️ Printer 2 Kedua (Collage & Self Studio)</label>
+                        <label style="color: #166534;">🖨️ Printer 2 Kedua (4R — Bergantian)</label>
                         <select id="sys-printer4R_2" style="font-weight: bold; margin-bottom: 8px; border-color: #16a34a;"></select>
-                        <p style="font-size: 0.75rem; color: #15803d; margin: 0; font-weight: 600;">*Menggunakan profil ukuran kertas 4R yang sama dengan Printer 1.</p>
+                        <div style="display: flex; gap: 5px;">
+                            <button type="button" onclick="bukaPreferensiPrinter('sys-printer4R_2', '4R')" style="flex: 1; padding: 7px; border-radius: 8px; background: #fff; border: 2px solid #16a34a; font-weight: bold; cursor: pointer; font-size: 0.78rem; color: #166534;">🎛️ Atur Kertas</button>
+                            <button type="button" onclick="tesCetakPrinter('sys-printer4R_2', '4R', this)" style="flex: 1; padding: 7px; border-radius: 8px; background: #16a34a; color: #fff; border: 2px solid #166534; font-weight: bold; cursor: pointer; font-size: 0.78rem;">🖨️ Tes Cetak</button>
+                        </div>
                     </div>
 
-                    <!-- PRINTER NEWSPAPER -->
-                    <div class="form-group" style="background: rgba(255,255,255,0.65); padding: 10px; border-radius: 10px; border: 2px dashed var(--ink); margin-bottom: 0;">
-                        <label>📰 Printer (Mode Newspaper)</label>
+                    <hr style="border: 1px dashed var(--ink); margin: 12px 0;">
+
+                    <!-- SAKLAR ON/OFF DUAL PRINTER NEWSPAPER (A4) -->
+                    <div class="form-group" style="background: #ffffff; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--ink); margin-bottom: 12px;">
+                        <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; margin: 0; font-weight: 700; color: var(--ink); font-size: 0.88rem;">
+                            <span>🔀 Mode 2 Printer Bergantian (A4 Newspaper)</span>
+                            <input type="checkbox" id="sys-dualPrinterA4Enabled" style="width: 20px; height: 20px; accent-color: #10b981; cursor: pointer;" onchange="toggleDualPrinterA4UI()">
+                        </label>
+                    </div>
+
+                    <!-- PRINTER NEWSPAPER 1 (A4 UTAMA) -->
+                    <div class="form-group" style="background: rgba(255,255,255,0.7); padding: 10px; border-radius: 10px; border: 2px dashed var(--ink);">
+                        <label>📰 Printer 1 Utama (A4 — Mode Newspaper)</label>
                         <select id="sys-printerA4" style="font-weight: bold; margin-bottom: 8px;"></select>
+                        <div style="display: flex; gap: 5px; flex-wrap: wrap;">
+                            <button type="button" onclick="bukaPreferensiPrinter('sys-printerA4', 'A4')" style="flex: 1.2; padding: 7px; border-radius: 8px; background: #fff; border: 2px solid var(--ink); font-weight: bold; cursor: pointer; font-size: 0.78rem;">🎛️ Atur Kertas</button>
+                            <button type="button" onclick="tesCetakPrinter('sys-printerA4', 'A4', this)" style="flex: 1; padding: 7px; border-radius: 8px; background: #dcfce7; color: #166534; border: 2px solid #16a34a; font-weight: bold; cursor: pointer; font-size: 0.78rem;">🖨️ Tes Cetak</button>
+                            <button type="button" onclick="buatProfilPrinterBaru('sys-printerA4', this)" style="flex: 1; padding: 7px; border-radius: 8px; background: var(--pink); color: var(--ink); border: 2px solid var(--ink); font-weight: bold; cursor: pointer; font-size: 0.78rem;">➕ Duplikat</button>
+                        </div>
+                    </div>
+
+                    <!-- PRINTER NEWSPAPER 2 (A4 KEDUA - MUNCUL SAAT DUAL PRINTER A4 ON) -->
+                    <div id="box-printer-a4-2" class="form-group" style="display: none; background: #dcfce7; padding: 10px; border-radius: 10px; border: 2px solid #16a34a; margin-bottom: 0;">
+                        <label style="color: #166534;">📰 Printer 2 Kedua (A4 — Bergantian)</label>
+                        <select id="sys-printerA4_2" style="font-weight: bold; margin-bottom: 8px; border-color: #16a34a;"></select>
                         <div style="display: flex; gap: 5px;">
-                            <button type="button" onclick="bukaSetupPrinter('A4')" style="flex: 1; padding: 7px; border-radius: 8px; background: #fff; border: 2px solid var(--ink); font-weight: bold; cursor: pointer; font-size: 0.82rem;">⚙️ Setup</button>
-                            <button type="button" onclick="buatProfilPrinterBaru('sys-printerA4', this)" style="flex: 1; padding: 7px; border-radius: 8px; background: var(--pink); color: var(--ink); border: 2px solid var(--ink); font-weight: bold; cursor: pointer; font-size: 0.82rem;">➕ Gandakan</button>
+                            <button type="button" onclick="bukaPreferensiPrinter('sys-printerA4_2', 'A4')" style="flex: 1; padding: 7px; border-radius: 8px; background: #fff; border: 2px solid #16a34a; font-weight: bold; cursor: pointer; font-size: 0.78rem; color: #166534;">🎛️ Atur Kertas</button>
+                            <button type="button" onclick="tesCetakPrinter('sys-printerA4_2', 'A4', this)" style="flex: 1; padding: 7px; border-radius: 8px; background: #16a34a; color: #fff; border: 2px solid #16a34a; font-weight: bold; cursor: pointer; font-size: 0.78rem;">🖨️ Tes Cetak</button>
                         </div>
                     </div>
                 </div>
@@ -866,6 +909,7 @@
                 <p class="tab-desc">Sesuaikan desain User Interface (UI) serta pilih gaya tampilan layar utama (Touch to Start).</p>
             </div>
             <div class="grid-3">
+                
                 <div class="card theme-card" id="card-theme-pop-art" style="text-align: center;">
                     <div style="background: #fdfbf7; height: 100px; border-radius: 10px; border: 2px dashed #ccc; margin-bottom: 15px; display:flex; align-items:center; justify-content:center; color: #292524; font-weight: bold;">Pop Art</div>
                     <h3 style="margin-bottom: 10px;">Pop Art Doodle</h3>
@@ -948,6 +992,26 @@
                     </div>
                     <button type="submit" class="btn-primary" style="background: var(--blue); color: var(--ink);">📤 Unggah & Terapkan Layar Custom</button>
                 </form>
+            </div>
+
+            <!-- PILIHAN TATA LETAK NAVIGASI DASHBOARD (SIDEBAR VS TOPBAR) -->
+            <div class="card" style="margin-top: 25px;">
+                <div class="card-header">🧭 Tata Letak Navigasi Dashboard</div>
+                <p style="font-size: 0.9rem; color: #64748b; margin-bottom: 15px;">Pilih posisi menu tab pengaturan sesuai kenyamanan layar Anda.</p>
+                <div class="grid-2" style="margin-bottom: 0;">
+                    <div class="card layout-opt-card" id="card-layout-sidebar" style="text-align: center; padding: 18px;">
+                        <div style="font-size: 2rem; margin-bottom: 6px;">📑</div>
+                        <h4 style="margin-bottom: 6px;">Sidebar Kiri (Default)</h4>
+                        <p style="font-size: 0.8rem; color: #64748b; margin-bottom: 12px;">Menu tab berada di sisi kiri layar dengan pengelompokan kategori.</p>
+                        <button type="button" class="btn-primary btn-layout-opt" id="btn-layout-sidebar" onclick="ubahLayoutDashboard('sidebar')">Gunakan Sidebar</button>
+                    </div>
+                    <div class="card layout-opt-card" id="card-layout-topbar" style="text-align: center; padding: 18px;">
+                        <div style="font-size: 2rem; margin-bottom: 6px;">🗂️</div>
+                        <h4 style="margin-bottom: 6px;">Top Navbar (Full-Width)</h4>
+                        <p style="font-size: 0.8rem; color: #64748b; margin-bottom: 12px;">Semua tab minimalis di bagian atas agar area pengaturan melebar penuh.</p>
+                        <button type="button" class="btn-primary btn-layout-opt" id="btn-layout-topbar" onclick="ubahLayoutDashboard('topbar')">Gunakan Top Navbar</button>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -1162,12 +1226,10 @@
                             <li><b>1 Folder Campur (Terbaru Paling Atas):</b> Semua foto dari setiap sesi langsung masuk ke 1 folder yang sama (tanpa sub-folder). Nama file diformat khusus agar <b>foto terbaru otomatis selalu berada di urutan paling atas</b> saat dibuka di HP klien!</li>
                         </ul>
                     </div>
-                    <div class="form-group">
-                        <label>Status Cloud Storage:</label>
-                        <select id="sys-cloudStorage" style="font-size: 1rem; font-weight: bold; padding: 12px;">
-                            <option value="true">🟢 ONLINE (Kirim ke Google Drive)</option>
-                            <option value="false">🔴 OFFLINE MURNI (Simpan di Laptop Saja)</option>
-                        </select>
+                    <div class="form-group" id="box-cloud-auto-status" style="background: rgba(255,255,255,0.85); padding: 12px 14px; border-radius: 12px; border: 2px solid var(--ink);">
+                        <label style="margin-bottom: 4px;">Status Cloud Storage (Otomatis Sesuai Paket):</label>
+                        <div id="cloud-auto-status-text" style="font-size: 0.98rem; font-weight: 700; color: #0f766e;">⏳ Menyesuaikan dengan lisensi...</div>
+                        <p style="font-size: 0.76rem; color: #64748b; margin: 4px 0 0 0;">*Otomatis <b>ONLINE</b> untuk paket Plus &amp; Prime, dan <b>OFFLINE</b> untuk paket Free.</p>
                     </div>
                     <div class="form-group" style="background: rgba(255,255,255,0.75); padding: 12px; border-radius: 12px; border: 2px dashed var(--ink);">
                         <label>📂 Pilih Mode Pengiriman Google Drive:</label>
@@ -1186,35 +1248,41 @@
                 </div>
                 
                 <div class="card">
-                    <div class="card-header">🔑 Koneksi Akun & ID Folder Google Drive</div>
+                    <div class="card-header">🔑 Koneksi Akun & Folder Google Drive</div>
                     <div class="guide-box">
-                        <h4>Cara Menghubungkan Folder G-Drive:</h4>
+                        <h4>Cara Menghubungkan G-Drive (100% Aman & Otomatis):</h4>
                         <ol style="font-size:0.8rem;">
-                            <li>Klik tombol <b>🔑 Login G-Drive</b>, lalu izinkan akses.</li>
-                            <li>Buat folder di Google Drive Anda, klik kanan &rarr; <b>Bagikan (Share)</b> &rarr; ubah ke <b>"Siapa saja yang memiliki link"</b>.</li>
-                            <li>Salin <b>ID Folder</b> dari URL browser, lalu tempel pada kolom di bawah sesuai mode yang Anda gunakan.</li>
+                            <li>Klik tombol <b>🔑 Login G-Drive</b>, lalu izinkan akses di browser.</li>
+                            <li>Sistem akan otomatis membuat folder <b>Lacasabooth_Hasil_Foto</b> di Google Drive Anda (sudah otomatis publik untuk QR tamu).</li>
+                            <li>Ingin folder baru khusus event? Cukup klik tombol <b>✨ Buat Folder Baru</b> di bawah tanpa perlu copy-paste ID manual.</li>
                         </ol>
                     </div>
                     
                     <div style="margin-bottom: 15px; padding: 15px; border-radius: 10px; background: var(--bg-color); border: 2px dashed var(--ink); text-align: center;">
                         <p id="status-auth" style="font-size: 0.85rem; color: #ef4444; margin-bottom: 10px;">Status: Belum Terhubung</p>
                         <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-                            <button type="button" onclick="window.open('/api/auth-google', '_blank', 'width=600,height=700')" class="btn-primary" style="background: #3b82f6; color: white; flex: 1; min-width: 150px;">🔑 Login G-Drive</button>
+                            <button type="button" onclick="loginGoogleDrive()" class="btn-primary" style="background: #3b82f6; color: white; flex: 1; min-width: 150px;">🔑 Login G-Drive</button>
                             <button type="button" onclick="disconnectDrive()" class="btn-primary" style="background: #ef4444; color: white; flex: 1; min-width: 150px;">🔌 Putuskan Koneksi</button>
                         </div>
                     </div>
 
                     <!-- KOLOM 1: ID FOLDER UNTUK MODE PER SESI -->
                     <div class="form-group" id="box-drive-folder-session" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 2px solid var(--ink);">
-                        <label>📁 ID Folder Utama (Untuk Mode Folder Per Sesi)</label>
-                        <input type="text" id="driveParentFolderId" placeholder="Contoh: 1A2b3C4d5E6f7G8h9I0j">
-                        <p style="font-size: 0.76rem; color: #64748b; margin-top: 5px;">*Sistem akan membuat sub-folder rapi (contoh: <b>Sesi_31Okt_09-15</b>) di dalam folder ini.</p>
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px;">
+                            <label style="margin: 0;">📁 ID Folder Utama (Mode Per Sesi)</label>
+                            <button type="button" onclick="buatFolderDriveOtomatis('per_session', this)" style="background: #3b82f6; color: white; border: none; padding: 5px 12px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.78rem;">✨ Buat Folder Baru</button>
+                        </div>
+                        <input type="text" id="driveParentFolderId" placeholder="Otomatis terisi saat Login / Buat Folder Baru">
+                        <p style="font-size: 0.76rem; color: #64748b; margin-top: 5px;">*Wajib dibuat via tombol di atas agar kompatibel dengan mode aman Google Drive.</p>
                     </div>
 
                     <!-- KOLOM 2: ID FOLDER KHUSUS MODE 1 FOLDER CAMPUR -->
                     <div class="form-group" id="box-drive-folder-mixed" style="background: #f0fdf4; padding: 12px; border-radius: 12px; border: 2px solid #16a34a;">
-                        <label style="color: #166534;">🗂️ ID Folder Khusus (Untuk Mode 1 Folder Campur)</label>
-                        <input type="text" id="driveMixedFolderId" placeholder="Contoh: 1Z9y8X7w6V5u4T3s2R1q" style="border-color: #16a34a;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px;">
+                            <label style="color: #166534; margin: 0;">🗂️ ID Folder Khusus (Mode 1 Folder Campur)</label>
+                            <button type="button" onclick="buatFolderDriveOtomatis('single_mixed', this)" style="background: #16a34a; color: white; border: none; padding: 5px 12px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.78rem;">✨ Buat Folder Baru</button>
+                        </div>
+                        <input type="text" id="driveMixedFolderId" placeholder="Klik Buat Folder Baru di kanan atas" style="border-color: #16a34a;">
                         <p style="font-size: 0.76rem; color: #15803d; margin-top: 5px;">*Semua foto langsung masuk ke folder ini dengan urutan <b>Foto Terbaru Paling Atas</b> di HP klien.</p>
                     </div>
                 </div>
@@ -1261,7 +1329,7 @@
             <!-- MASTER SELECTOR -->
             <div class="card" style="margin-bottom: 25px; border: 3px solid var(--ink); background: var(--paper-white); padding: 15px 25px;">
                 <label style="font-size: 1.1rem; color: var(--ink); font-weight: bold; margin-bottom: 10px; display: block;">💳 Pilih Tipe Pembayaran QRIS Utama:</label>
-                <select id="qrisType" style="font-weight: bold; font-size: 1.1rem; padding: 12px; border: 2px solid var(--ink); border-radius: 10px; background: var(--bg-color); width: 100%; cursor: pointer;" onchange="toggleDynamicFields(this.value); saveQrisSettings(true);">
+                <select id="qrisType" style="font-weight: bold; font-size: 1.1rem; padding: 12px; border: 2px solid var(--ink); border-radius: 10px; background: var(--bg-color); width: 100%; cursor: pointer;" onchange="toggleDynamicFields(this.value); ">
                     <option value="static">QRIS Statis (Scan Gambar Tetap)</option>
                     <option value="dynamic">QRIS Dinamis (Generate Otomatis via Payment Gateway)</option>
                 </select>
@@ -1275,7 +1343,7 @@
                         <div class="card-header" style="border-bottom-color: var(--ink);">🌐 Payment Gateway</div>
                         <div class="form-group" style="background: rgba(255,255,255,0.5); padding: 15px; border-radius: 10px; border: 2px dashed var(--ink);">
                             <label>Penyedia Layanan:</label>
-                            <select id="sys-paymentGateway" style="font-weight: bold; margin-bottom: 15px; font-size: 1rem; width: 100%; padding: 10px; border: 2px solid var(--ink); border-radius: 10px;" onchange="updateLabelGateway(); saveQrisSettings(true);">
+                            <select id="sys-paymentGateway" style="font-weight: bold; margin-bottom: 15px; font-size: 1rem; width: 100%; padding: 10px; border: 2px solid var(--ink); border-radius: 10px;" onchange="updateLabelGateway(); ">
     <option value="midtrans">Midtrans (Default)</option>
     <option value="xendit">Xendit</option>
     <option value="tripay">Tripay</option>
@@ -1618,7 +1686,12 @@ function toggleDualPrinterUI() {
     const isDual = document.getElementById('sys-dualPrinterEnabled')?.checked;
     const box2 = document.getElementById('box-printer-2');
     if (box2) box2.style.display = isDual ? 'block' : 'none';
-    if (window.simpanPengaturanSilent) window.simpanPengaturanSilent();
+}
+
+function toggleDualPrinterA4UI() {
+    const isDualA4 = document.getElementById('sys-dualPrinterA4Enabled')?.checked;
+    const boxA4_2 = document.getElementById('box-printer-a4-2');
+    if (boxA4_2) boxA4_2.style.display = isDualA4 ? 'block' : 'none';
 }
       // MENGUBAH TEMA
         async function ubahTema(namaTema) {
@@ -1705,6 +1778,47 @@ function toggleDualPrinterUI() {
                 btn.disabled = true;
             }
         }
+        async function ubahLayoutDashboard(layoutMode) {
+    try {
+        const res = await fetch('/api/settings?t=' + Date.now());
+        const data = await res.json();
+        if (!data.global) data.global = {};
+        data.global.dashboardLayout = layoutMode;
+
+        await fetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        document.body.setAttribute('data-layout', layoutMode);
+        perbaruiTombolLayout(layoutMode);
+        alert(`✅ Tata letak diubah ke ${layoutMode === 'topbar' ? 'Top Navbar' : 'Sidebar Kiri'}!`);
+    } catch (e) {
+        alert("❌ Gagal mengubah tata letak Dashboard.");
+    }
+}
+
+function perbaruiTombolLayout(layoutAktif = 'sidebar') {
+    document.body.setAttribute('data-layout', layoutAktif);
+    localStorage.setItem('lacasa_dashboard_layout', layoutAktif);
+    document.querySelectorAll('.layout-opt-card').forEach(c => {
+        c.style.opacity = '0.65';
+        c.style.border = '2px solid #e2e8f0';
+    });
+    const btnSide = document.getElementById('btn-layout-sidebar');
+    const btnTop = document.getElementById('btn-layout-topbar');
+    if (btnSide) { btnSide.innerText = 'Gunakan Sidebar'; btnSide.disabled = false; }
+    if (btnTop) { btnTop.innerText = 'Gunakan Top Navbar'; btnTop.disabled = false; }
+
+    const card = document.getElementById(`card-layout-${layoutAktif}`);
+    const btn = document.getElementById(`btn-layout-${layoutAktif}`);
+    if (card && btn) {
+        card.style.opacity = '1';
+        card.style.border = '3px solid #db7093';
+        btn.innerText = '✅ Sedang Aktif';
+        btn.disabled = true;
+    }
+}
 
         // --- RESPONSIVE SIDEBAR ---
         function toggleSidebar() { document.getElementById('app-sidebar').classList.toggle('show'); }
@@ -1868,6 +1982,13 @@ if (dataPrinter.success && dataPrinter.printers.length > 0) {
         if (select4R_2) select4R_2.innerHTML += `<option value="${p}">${p}</option>`;
     });
 }
+const selectA4_2 = document.getElementById('sys-printerA4_2');
+if (selectA4_2) selectA4_2.innerHTML = '<option value="">-- Pilih Printer A4 ke-2 --</option>';
+if (dataPrinter.success && dataPrinter.printers.length > 0) {
+    dataPrinter.printers.forEach(p => {
+        if (selectA4_2) selectA4_2.innerHTML += `<option value="${p}">${p}</option>`;
+    });
+}
 
                 const res = await fetch('/api/settings?t=' + Date.now(), { cache: 'no-store' }); const data = await res.json();
 
@@ -1908,7 +2029,6 @@ document.getElementById('sys-brightness').value = data.global?.liveViewBrightnes
                 if (document.getElementById('sys-photoGif')) {
                     document.getElementById('sys-photoGif').value = data.global?.photoGifEnabled ? "true" : "false";
                 }
-                document.getElementById('sys-cloudStorage').value = data.global?.cloudStorage !== false ? "true" : "false";
                 document.getElementById('driveParentFolderId').value = data.global?.driveParentFolderId || "";
                 if (document.getElementById('sys-driveFolderMode')) {
     document.getElementById('sys-driveFolderMode').value = data.global?.driveFolderMode || "per_session";
@@ -1945,6 +2065,10 @@ if (document.getElementById('sys-dualCameraEnabled')) {
         const slotAktif = data.global?.activeCameraSlot || 1;
         document.getElementById('badge-active-cam-slot').innerText = `🎥 Aktif: Kamera ${slotAktif}`;
     }
+    if (document.getElementById('sys-showPoseGuide')) {
+    document.getElementById('sys-showPoseGuide').checked = data.global?.showPoseGuide !== false;
+}
+perbaruiTombolLayout(data.global?.dashboardLayout || 'sidebar');
 
                 document.getElementById('wa-message-text').value = data.waMessage || "Halo dari Lacasaphoto! 📸\n\nTerima kasih sudah berfoto ria bersama kami. Berikut link foto kamu:\n\n🔗 {link}";
 
@@ -1968,6 +2092,13 @@ if (document.getElementById('sys-dualPrinterEnabled')) {
     document.getElementById('sys-dualPrinterEnabled').checked = data.global?.dualPrinterEnabled === true;
     const box2 = document.getElementById('box-printer-2');
     if (box2) box2.style.display = data.global?.dualPrinterEnabled ? 'block' : 'none';
+}
+const savedA4_2 = data.global?.printerA4_2 || localStorage.getItem('backup_printerA4_2') || "";
+if (selectA4_2) setPrinterSelect(selectA4_2, savedA4_2);
+if (document.getElementById('sys-dualPrinterA4Enabled')) {
+    document.getElementById('sys-dualPrinterA4Enabled').checked = data.global?.dualPrinterA4Enabled === true;
+    const boxA4_2 = document.getElementById('box-printer-a4-2');
+    if (boxA4_2) boxA4_2.style.display = data.global?.dualPrinterA4Enabled ? 'block' : 'none';
 }
 if (data.global?.customIdleScreen) {
                     document.getElementById('status-idle-screen').innerHTML = `<b style="color: var(--blue);">Terdapat Custom Layar</b>`;
@@ -2051,11 +2182,16 @@ webcamDeviceId2: getVal('sys-webcamDeviceId2', currentData.global?.webcamDeviceI
                         flashWorkaround: getVal('sys-flashWorkaround', currentData.global?.flashWorkaround !== false ? 'true' : 'false') === "true",
                         livePhotoEnabled: getVal('sys-livePhoto', currentData.global?.livePhotoEnabled ? 'true' : 'false') === "true",
                         photoGifEnabled: getVal('sys-photoGif', currentData.global?.photoGifEnabled ? 'true' : 'false') === "true",
-                        cloudStorage: getVal('sys-cloudStorage', currentData.global?.cloudStorage !== false ? 'true' : 'false') === "true",
+                        cloudStorage: ['plus', 'basic', 'prime', 'premium'].includes((window.userTier || localStorage.getItem('saas_user_tier') || 'free').toLowerCase()),
                         driveParentFolderId: getVal('driveParentFolderId', currentData.global?.driveParentFolderId || ''),
                         printer4R: document.getElementById('sys-printer4R') ? document.getElementById('sys-printer4R').value : (currentData.global?.printer4R || ''),  
                         printerA4: document.getElementById('sys-printerA4') ? document.getElementById('sys-printerA4').value : (currentData.global?.printerA4 || ''),
                         dualPrinterEnabled: getCheck('sys-dualPrinterEnabled', currentData.global?.dualPrinterEnabled || false),
+                        showPoseGuide: getCheck('sys-showPoseGuide', currentData.global?.showPoseGuide !== false),
+dashboardLayout: currentData.global?.dashboardLayout || 'sidebar',
+dualPrinterA4Enabled: getCheck('sys-dualPrinterA4Enabled', currentData.global?.dualPrinterA4Enabled || false),
+printerA4: document.getElementById('sys-printerA4') ? document.getElementById('sys-printerA4').value : (currentData.global?.printerA4 || ''),
+printerA4_2: document.getElementById('sys-printerA4_2') ? document.getElementById('sys-printerA4_2').value : (currentData.global?.printerA4_2 || ''),
 printer4R_2: document.getElementById('sys-printer4R_2') ? document.getElementById('sys-printer4R_2').value : (currentData.global?.printer4R_2 || ''),
                         canonIso: getVal('sys-canonIso', currentData.global?.canonIso || 'auto'),
 canonTv: getVal('sys-canonTv', currentData.global?.canonTv || 'auto'),
@@ -2167,6 +2303,57 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
             else alert("Gagal memutuskan koneksi.");
         } catch (e) { alert("Kesalahan server."); }
     }
+    async function loginGoogleDrive() {
+            try {
+                const res = await fetch('/api/auth-google');
+                const data = await res.json();
+                if (data.success) {
+                    alert("🌐 Browser telah dibuka! Silakan login akun Google Anda lalu kembali ke aplikasi.");
+                    // Muat ulang pengaturan setelah login berhasil agar ID Folder otomatis muncul di input
+                    const pollFolder = setInterval(async () => {
+                        const r = await fetch('/api/check-drive-status');
+                        const d = await r.json();
+                        if (d.hasToken) {
+                            clearInterval(pollFolder);
+                            cekStatusDrive();
+                            muatPengaturan();
+                        }
+                    }, 2500);
+                    setTimeout(() => clearInterval(pollFolder), 120000);
+                } else {
+                    alert("❌ " + (data.message || "Gagal membuka halaman login Google."));
+                }
+            } catch (e) {
+                alert("❌ Gagal menghubungi server untuk login G-Drive.");
+            }
+        }
+
+        async function buatFolderDriveOtomatis(mode, btnEl) {
+            const namaDefault = mode === 'single_mixed' ? `Event_Campur_${new Date().toLocaleDateString('id-ID').replace(/\//g, '-')}` : `Event_Sesi_${new Date().toLocaleDateString('id-ID').replace(/\//g, '-')}`;
+            const teksAsli = btnEl.innerText;
+            btnEl.innerText = "⏳ Membuat...";
+            btnEl.disabled = true;
+            try {
+                const res = await fetch('/api/drive/create-folder', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ folderName: namaDefault, mode })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    const targetInput = document.getElementById(mode === 'single_mixed' ? 'driveMixedFolderId' : 'driveParentFolderId');
+                    if (targetInput) targetInput.value = data.folderId;
+                    alert(`✅ Folder "${data.folderName}" berhasil dibuat & langsung terhubung!`);
+                } else {
+                    alert("❌ Gagal membuat folder: " + data.message + "\nPastikan Anda sudah klik Login G-Drive.");
+                }
+            } catch (e) {
+                alert("❌ Kesalahan jaringan saat membuat folder G-Drive.");
+            } finally {
+                btnEl.innerText = teksAsli;
+                btnEl.disabled = false;
+            }
+        }
 
         let lastWaQr = '';
         async function cekStatusWa() {
@@ -3549,18 +3736,81 @@ if (ipcRenderer) {
 }
 
 // === FUNGSI DUPLIKASI PRINTER BARU (BEBAS BUG FOCUS) ===
-async function buatProfilPrinterBaru(selectId, btnElement) {
-    const selectElement = document.getElementById(selectId);
-    const printerLama = selectElement.value;
-
-    if (!printerLama) {
-        return alert("❌ Pilih nama printer aslinya dari dropdown!");
+// === 1. BUKA PRINTING PREFERENCES LANGSUNG DARI DASHBOARD ===
+async function bukaPreferensiPrinter(selectId, ukuran) {
+    const printerName = document.getElementById(selectId)?.value;
+    if (!printerName) {
+        return alert("❌ Pilih nama printer terlebih dahulu dari dropdown!");
     }
 
-    const jenisKertas = selectId === 'sys-printer4R' ? '4R' : 'A4';
-    const printerBaru = `${printerLama} - ${jenisKertas}`;
+    const tips = (ukuran === 'A4')
+        ? "Tips A4: Pilih ukuran A4, jenis kertas Plain/Matte, kualitas Standard, lalu klik OK."
+        : "Tips 4R: Pilih ukuran 4x6 / 4R, Photo Paper Glossy, kualitas High, Borderless ON, lalu klik OK.";
 
-    // Ubah UI Tombol jadi Loading 
+    try {
+        const res = await fetch('/api/printer-preferences', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ printerName })
+        });
+        const data = await res.json();
+        if (data.success) {
+            alert(`🎛️ Pengaturan "${printerName}" dibuka!\n${tips}`);
+        } else {
+            alert("❌ " + data.message);
+        }
+    } catch (e) {
+        alert("❌ Gagal membuka pengaturan printer.");
+    }
+}
+
+// === 2. TES CETAK 1-KLIK LANGSUNG DARI DASHBOARD ===
+async function tesCetakPrinter(selectId, ukuran, btnEl) {
+    const printerName = document.getElementById(selectId)?.value;
+    if (!printerName) {
+        return alert("❌ Pilih nama printer terlebih dahulu sebelum Tes Cetak!");
+    }
+
+    const teksAsli = btnEl.innerHTML;
+    btnEl.innerHTML = "⏳ Mencetak...";
+    btnEl.disabled = true;
+
+    try {
+        const res = await fetch('/api/test-print', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ printerName, size: ukuran })
+        });
+        const data = await res.json();
+        if (data.success) {
+            alert(data.message);
+        } else {
+            alert("❌ " + data.message);
+        }
+    } catch (e) {
+        alert("❌ Gagal menghubungi server printer.");
+    } finally {
+        setTimeout(() => {
+            btnEl.innerHTML = teksAsli;
+            btnEl.disabled = false;
+        }, 2500);
+    }
+}
+
+// === 3. DUPLIKASI PROFIL + OTOMATIS PILIH DI DROPDOWN + AUTO-SAVE ===
+async function buatProfilPrinterBaru(selectId, btnElement) {
+    const selectElement = document.getElementById(selectId);
+    const printerLama = selectElement?.value;
+
+    if (!printerLama) {
+        return alert("❌ Pilih nama printer fisik aslinya dari dropdown dulu!");
+    }
+
+    const jenisKertas = (selectId === 'sys-printerA4') ? 'A4' : '4R';
+    // Hindari nama dobel seperti "Canon G1020 - 4R - 4R"
+    const baseName = printerLama.replace(/\s*-\s*(4R|A4)$/i, '').trim();
+    const printerBaru = `${baseName} - ${jenisKertas}`;
+
     const teksAsli = btnElement.innerHTML;
     btnElement.innerHTML = "⏳ Memproses...";
     btnElement.disabled = true;
@@ -3575,28 +3825,26 @@ async function buatProfilPrinterBaru(selectId, btnElement) {
                 newPrinterName: printerBaru
             })
         });
-        
         const data = await res.json();
-        
+
         if (data.success) {
-            alert(`✅ BERHASIL! Profil ${printerBaru} terbuat.`);
-            
-            // Refresh dropdown otomatis setelah 1 detik
-            setTimeout(() => {
-                muatPengaturan(); 
-            }, 1000);
-        } else {
-            // TAMPILAN PERINGATAN KHUSUS JIKA BUKAN ADMIN
-            if (data.needsAdmin) {
-                alert("⛔ AKSES DITOLAK (Bukan Admin)!\n\nHarap tutup aplikasi Lacasabooth sekarang.\nBuka kembali dengan cara:\nKlik Kanan Ikon -> 'Run as Administrator'");
-            } else {
-                alert(`❌ GAGAL:\n${data.message}`);
+            // Muat ulang daftar printer, langsung pilih profil baru, lalu Auto-Save!
+            await muatPengaturan();
+            const selAfter = document.getElementById(selectId);
+            if (selAfter) {
+                const exists = Array.from(selAfter.options).some(o => o.value === printerBaru);
+                if (!exists) selAfter.innerHTML += `<option value="${printerBaru}">${printerBaru}</option>`;
+                selAfter.value = printerBaru;
             }
+            if (window.simpanPengaturanSilent) await window.simpanPengaturanSilent();
+
+            alert(`✅ Profil "${printerBaru}" aktif!\nSekarang klik "🎛️ Atur Kertas" untuk menyetel ukuran ${jenisKertas}.`);
+        } else {
+            alert(`❌ GAGAL:\n${data.message}`);
         }
     } catch (e) {
         alert("❌ Terjadi kesalahan jaringan / server mati.");
     } finally {
-        // Kembalikan tombol ke keadaan semula
         btnElement.innerHTML = teksAsli;
         btnElement.disabled = false;
         btnElement.style.opacity = "1";
@@ -3803,6 +4051,159 @@ document.addEventListener('DOMContentLoaded', loadQrisSettings);
             loadVouchersData();
         }
         muatPengaturan(); gantiModeTemplate('collage'); fetchTemplateData();
+    window.tutupPopupAktivasiKembali = function() {
+            const modal = document.getElementById('reactivationReminderModal');
+            if (modal) modal.style.display = 'none';
+            localStorage.removeItem('lacasa_just_upgraded_tier');
+            localStorage.removeItem('lacasa_downgraded_from_paid');
+        };
+
+        window.lompatDariReactivation = function(tabId) {
+            window.tutupPopupAktivasiKembali();
+            const navBtn = document.querySelector(`.nav-item[onclick*="'${tabId}'"]`);
+            if (navBtn && typeof bukaTab === 'function') {
+                bukaTab(tabId, navBtn);
+            }
+        };
+
+        window.pulihkanSemuaTemplateCustom = async function(tier, btnEl) {
+            const isPrime = (tier === 'prime' || tier === 'premium');
+            const teksAsli = btnEl ? btnEl.innerHTML : '';
+            if (btnEl) { btnEl.innerHTML = '⏳ Mengaktifkan Template...'; btnEl.disabled = true; }
+
+            try {
+                const res = await fetch('/api/frames?all=true');
+                const framesData = await res.json();
+                const tasks = [];
+
+                for (const format in framesData) {
+                    const isNewsFormat = format.startsWith('news');
+                    if (isNewsFormat && !isPrime) continue; // Plus hanya memulihkan Collage/Self Studio
+
+                    (framesData[format] || []).forEach(tpl => {
+                        const isBawaan = tpl.id.toLowerCase().includes('default') || tpl.id.toLowerCase().includes('bawaan');
+                        if (!isBawaan && tpl.isHidden === true) {
+                            tasks.push(fetch('/api/toggle-template', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ format, idTemplate: tpl.id, isHidden: false })
+                            }));
+                        }
+                    });
+                }
+
+                await Promise.all(tasks);
+                if (typeof fetchTemplateData === 'function') await fetchTemplateData();
+
+                alert(`✅ ${tasks.length} template custom berhasil ditampilkan kembali!`);
+                if (btnEl) {
+                    btnEl.innerHTML = '✅ Semua Template Sudah Aktif';
+                    btnEl.style.background = '#10b981';
+                    btnEl.style.color = '#ffffff';
+                }
+            } catch (e) {
+                alert('❌ Gagal memulihkan template custom.');
+                if (btnEl) { btnEl.innerHTML = teksAsli; btnEl.disabled = false; }
+            }
+        };
+
+        window.tampilkanPopupAktivasiKembali = async function(tier) {
+            const modal = document.getElementById('reactivationReminderModal');
+            if (!modal) return;
+
+            const isPrime = (tier === 'prime' || tier === 'premium');
+            const labelPaket = isPrime ? 'PRIME' : 'PLUS';
+
+            // Hitung jumlah template custom yang masih tersembunyi (sesuai hak tier)
+            let hiddenCustomCount = 0;
+            try {
+                const res = await fetch('/api/frames?all=true');
+                const framesData = await res.json();
+                for (const format in framesData) {
+                    if (format.startsWith('news') && !isPrime) continue;
+                    (framesData[format] || []).forEach(tpl => {
+                        const isBawaan = tpl.id.toLowerCase().includes('default') || tpl.id.toLowerCase().includes('bawaan');
+                        if (!isBawaan && tpl.isHidden === true) hiddenCustomCount++;
+                    });
+                }
+            } catch (e) {}
+
+            document.getElementById('reactivation-title').innerText = `Paket ${labelPaket} Aktif Kembali!`;
+            document.getElementById('reactivation-subtitle').innerHTML =
+                `Saat akun berada di paket <b>Free</b>, fitur berlangganan dinonaktifkan &amp; template custom disembunyikan otomatis. Aktifkan kembali fitur yang Anda butuhkan:`;
+
+            const itemStyle = 'display:flex; align-items:center; justify-content:space-between; gap:10px; padding:11px 13px; border-radius:14px; border:2px solid var(--ink); background:var(--bg-color);';
+            const btnMiniStyle = 'flex-shrink:0; background:var(--ink); color:#fff; border:none; padding:6px 12px; border-radius:50px; font-weight:700; font-size:0.78rem; cursor:pointer; font-family:Fredoka,sans-serif;';
+
+            let listHtml = '';
+
+            // 1. Template Custom
+            listHtml += `
+                <div style="${itemStyle} background:${hiddenCustomCount > 0 ? '#fffbeb' : '#ecfdf5'};">
+                    <div style="flex:1;">
+                        <div style="font-weight:700; font-size:0.92rem; color:var(--ink);">🖼️ Template Custom (${hiddenCustomCount} Tersembunyi)</div>
+                        <div style="font-size:0.78rem; color:#475569;">${hiddenCustomCount > 0
+                            ? `Klik tombol di bawah untuk langsung menampilkan kembali semua template custom ${isPrime ? 'Collage & Newspaper' : 'Collage'} Anda.`
+                            : 'Semua template custom Anda sudah tampil di layar.'}</div>
+                    </div>
+                    <button type="button" style="${btnMiniStyle}" onclick="lompatDariReactivation('tab-template')">Cek Template</button>
+                </div>
+            `;
+
+            // 2. Live Photo & GIF
+            listHtml += `
+                <div style="${itemStyle}">
+                    <div style="flex:1;">
+                        <div style="font-weight:700; font-size:0.92rem; color:var(--ink);">🎬 Fitur Live Photo &amp; Animasi GIF</div>
+                        <div style="font-size:0.78rem; color:#475569;">Sempat OFF otomatis saat Free. Nyalakan kembali jika dibutuhkan untuk event.</div>
+                    </div>
+                    <button type="button" style="${btnMiniStyle}" onclick="lompatDariReactivation('tab-fitur-gif')">Atur GIF</button>
+                </div>
+            `;
+
+            // 3. Google Drive
+            listHtml += `
+                <div style="${itemStyle} background:#ecfdf5;">
+                    <div style="flex:1;">
+                        <div style="font-weight:700; font-size:0.92rem; color:#15803d;">☁️ Google Drive Online (Aktif Otomatis)</div>
+                        <div style="font-size:0.78rem; color:#475569;">Mode Online sudah menyala otomatis. Pastikan akun &amp; folder G-Drive masih terhubung.</div>
+                    </div>
+                    <button type="button" style="${btnMiniStyle} background:#15803d;" onclick="lompatDariReactivation('tab-gdrive')">Cek Drive</button>
+                </div>
+            `;
+
+            // 4. Khusus Prime: Bot WA, QRIS Dinamis, Custom Idle Screen
+            if (isPrime) {
+                listHtml += `
+                    <div style="${itemStyle} background:#fdf2f8;">
+                        <div style="flex:1;">
+                            <div style="font-weight:700; font-size:0.92rem; color:var(--ink);">🤖 Bot WhatsApp, QRIS Dinamis &amp; Layar Custom</div>
+                            <div style="font-size:0.78rem; color:#475569;">Scan ulang QR Bot WA, cek tipe QRIS Dinamis, dan unggah ulang Layar Utama custom jika diperlukan.</div>
+                        </div>
+                        <button type="button" style="${btnMiniStyle} background:#db7093;" onclick="lompatDariReactivation('tab-whatsapp')">Tautkan WA</button>
+                    </div>
+                `;
+            }
+
+            document.getElementById('reactivation-checklist').innerHTML = listHtml;
+
+            let actionsHtml = '';
+            if (hiddenCustomCount > 0) {
+                actionsHtml += `
+                    <button type="button" class="btn-primary" style="flex:1.4; background:var(--green); color:var(--ink);" onclick="pulihkanSemuaTemplateCustom('${tier}', this)">
+                        👁️ Tampilkan Semua Template (${hiddenCustomCount})
+                    </button>
+                `;
+            }
+            actionsHtml += `
+                <button type="button" class="btn-primary" style="flex:1; background:var(--ink); color:#fff;" onclick="tutupPopupAktivasiKembali()">
+                    Mengerti, Tutup
+                </button>
+            `;
+            document.getElementById('reactivation-actions').innerHTML = actionsHtml;
+
+            modal.style.display = 'flex';
+        };
     </script>
     <!-- MESIN FIREBASE SAAS & PENGUNCI VISUAL -->
     <script type="module">
@@ -3870,6 +4271,7 @@ document.addEventListener('DOMContentLoaded', loadQrisSettings);
                 });
                 
                 alert('✅ Pembayaran Berhasil! Lisensi Anda telah aktif.');
+                localStorage.setItem('lacasa_just_upgraded_tier', newTier);
                 window.location.reload(); 
             } catch(e) {
                 alert('Gagal mengupdate lisensi: ' + e.message);
@@ -3920,6 +4322,7 @@ document.addEventListener('DOMContentLoaded', loadQrisSettings);
                 });
 
                 alert(`✅ SELAMAT! Kode berhasil ditukar.\nAnda mendapatkan akses ${tierBonus.toUpperCase()} selama ${durasiHari} hari.`);
+                localStorage.setItem('lacasa_just_upgraded_tier', tierBonus);
                 window.location.reload();
 
             } catch (e) {
@@ -4015,9 +4418,11 @@ document.addEventListener('DOMContentLoaded', loadQrisSettings);
                         }
                     }
                 }
-
-                // Simpan status terbaru yang sah dari server ke localStorage
-                localStorage.setItem('saas_user_tier', tier);
+              const rawPrevTier = localStorage.getItem('saas_user_tier');
+localStorage.setItem('saas_user_tier', tier);
+if (rawPrevTier && rawPrevTier.toLowerCase() === 'free' && ['plus', 'basic', 'prime', 'premium'].includes(tier.toLowerCase())) {
+    localStorage.setItem('lacasa_just_upgraded_tier', tier.toLowerCase());
+}
                 if (expiredAt) {
                     localStorage.setItem('saas_user_expiry', expiredAt.getTime().toString());
                 } else {
@@ -4104,6 +4509,22 @@ document.addEventListener('DOMContentLoaded', loadQrisSettings);
 
         function terapkanFiturBerdasarkanLisensi(tier) {
             window.userTier = tier;
+            const isPaidTier = ['plus', 'basic', 'prime', 'premium'].includes((tier || 'free').toLowerCase());
+const cloudStatusEl = document.getElementById('cloud-auto-status-text');
+if (cloudStatusEl) {
+    cloudStatusEl.innerHTML = isPaidTier
+        ? '🟢 ONLINE OTOMATIS (Aktif — Paket ' + tier.toUpperCase() + ')'
+        : '🔴 OFFLINE OTOMATIS (Paket Free — Upgrade ke Plus/Prime untuk Google Drive)';
+    cloudStatusEl.style.color = isPaidTier ? '#15803d' : '#b91c1c';
+}
+// Otomatis sinkronkan status cloudStorage ke settings.json sesuai tier
+fetch('/api/settings?t=' + Date.now()).then(r => r.json()).then(cfg => {
+    if (!cfg.global) cfg.global = {};
+    if (cfg.global.cloudStorage !== isPaidTier) {
+        cfg.global.cloudStorage = isPaidTier;
+        fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
+    }
+}).catch(() => {});
             console.log("Lisensi Terdeteksi:", tier);
 
             // ==========================================
@@ -4115,7 +4536,7 @@ document.addEventListener('DOMContentLoaded', loadQrisSettings);
                 pasangGembok('card-fitur-photogif', 'Fitur Animasi GIF khusus paket Plus & Prime.');
                 pasangGembok('formTemplateUpload', 'Upload Custom Template khusus paket Plus & Prime.');
                 pasangGembok('formIdleScreen', 'Custom Layar Utama khusus paket Plus & Prime.');
-                pasangGembok('sys-cloudStorage', 'Pengiriman Online G-Drive khusus paket Plus & Prime.', true);
+                pasangGembok('box-cloud-auto-status', 'Pengiriman Online G-Drive otomatis aktif di paket Plus & Prime.');
                 
                 // Sembunyikan tombol fitur yang tak terpakai
                 if(document.getElementById('btn-mode-collage')) document.getElementById('btn-mode-collage').style.display = 'none';
@@ -4150,6 +4571,7 @@ document.addEventListener('DOMContentLoaded', loadQrisSettings);
 
                 // --- SILENT KILLER (HANYA JALAN JIKA BENAR-BENAR EXPIRED / FREE TERVERIFIKASI, BUKAN KARENA LUPA NYALAKAN WIFI!) ---
                 if (window.allowSilentKiller) {
+                    localStorage.setItem('lacasa_downgraded_from_paid', 'true');
                     try {
                         fetch('/api/settings').then(res => res.json()).then(data => {
                             let butuhUpdate = false;
@@ -4241,6 +4663,8 @@ document.addEventListener('DOMContentLoaded', loadQrisSettings);
                     });
                     const dynBox = document.getElementById('dynamicSettings');
                     if(dynBox) dynBox.style.display = 'none';
+                    const statBox = document.getElementById('staticSettings');
+if (statBox) statBox.style.display = 'block';
                 }
 
                 // --- SILENT KILLER & RESTORER HIBRIDA UNTUK TIER 2 ---
@@ -4270,13 +4694,6 @@ document.addEventListener('DOMContentLoaded', loadQrisSettings);
                                         butuhRefreshUI = true;
                                         prosesTemplate.push(fetch('/api/toggle-template', { 
                                             method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ format: format, idTemplate: template.id, isHidden: true }) 
-                                        }));
-                                    }
-                                } else {
-                                    if (template.isHidden === true) {
-                                        butuhRefreshUI = true;
-                                        prosesTemplate.push(fetch('/api/toggle-template', { 
-                                            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ format: format, idTemplate: template.id, isHidden: false }) 
                                         }));
                                     }
                                 }
@@ -4327,6 +4744,15 @@ document.addEventListener('DOMContentLoaded', loadQrisSettings);
                 console.log("Akses Penuh (Prime) Diaktifkan!");
             }
 
+            if (['plus', 'basic', 'prime', 'premium'].includes((tier || '').toLowerCase())) {
+    const justUpgraded = localStorage.getItem('lacasa_just_upgraded_tier');
+    const wasDowngraded = localStorage.getItem('lacasa_downgraded_from_paid') === 'true';
+    if (justUpgraded || wasDowngraded) {
+        if (typeof window.tampilkanPopupAktivasiKembali === 'function') {
+            window.tampilkanPopupAktivasiKembali(tier.toLowerCase());
+        }
+    }
+}
         
         }
         async function bukaAtauSalinHotFolder() {
@@ -4415,6 +4841,19 @@ document.addEventListener('DOMContentLoaded', loadQrisSettings);
         <button onclick="simpanEditTemplate()" class="btn-primary" style="background: var(--green); color: var(--ink); margin-top: 15px;">💾 Simpan Perubahan</button>
     </div>
 </div>
+<!-- MODAL PENGINGAT AKTIVASI KEMBALI SETELAH BERLANGGANAN LAGI -->
+<div class="modal-overlay" id="reactivationReminderModal" style="z-index: 999999;">
+    <div class="modal-content" style="max-width: 540px; text-align: center; padding: 30px 28px;">
+        <button class="btn-close-modal" onclick="tutupPopupAktivasiKembali()">✕</button>
+        <div style="font-size: 3.2rem; margin-bottom: 6px;">🎉</div>
+        <h3 id="reactivation-title" style="font-size: 1.65rem; margin-bottom: 6px; color: var(--ink);">Selamat Datang Kembali!</h3>
+        <p id="reactivation-subtitle" style="font-size: 0.9rem; color: #475569; margin-bottom: 16px; line-height: 1.45;"></p>
+
+        <div id="reactivation-checklist" style="display: flex; flex-direction: column; gap: 10px; text-align: left; margin-bottom: 18px;"></div>
+
+        <div id="reactivation-actions" style="display: flex; gap: 10px; flex-wrap: wrap;"></div>
+    </div>
+</div>
 <!-- ========================================================================= -->
 <!-- 🚀 MODUL AUTO-SAVE DASHBOARD (TANPA TOMBOL SIMPAN) & AUTO-WEBHOOK TUNNEL  -->
 <!-- ========================================================================= -->
@@ -4470,12 +4909,11 @@ document.addEventListener('DOMContentLoaded', loadQrisSettings);
         pillTimeout = setTimeout(() => pill.classList.remove('show'), 2000);
     }
     window.toggleDualCameraUI = function() {
-        const isDualCam = document.getElementById('sys-dualCameraEnabled')?.checked;
-        const box = document.getElementById('box-dual-camera-settings');
-        if (box) box.style.display = isDualCam ? 'block' : 'none';
-        if (window.simpanPengaturanSilent) window.simpanPengaturanSilent();
-    };
-
+    const isDualCam = document.getElementById('sys-dualCameraEnabled')?.checked;
+    const box = document.getElementById('box-dual-camera-settings');
+    if (box) box.style.display = isDualCam ? 'block' : 'none';
+};
+window.toggleDriveFolderModeUI = function() {};
     window.gantiKameraDariDashboard = async function() {
         try {
             const res = await fetch('/api/switch-camera', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({}) });
@@ -4585,21 +5023,22 @@ document.addEventListener('DOMContentLoaded', loadQrisSettings);
                     photoGifEnabled: getVal('sys-photoGif', currentData.global?.photoGifEnabled ? 'true' : 'false') === "true",
                     
                     // ✅ PENGATURAN GOOGLE DRIVE PER SESI & 1 FOLDER CAMPUR (TERSIMPAN PERMANEN)
-                    cloudStorage: getVal('sys-cloudStorage', currentData.global?.cloudStorage !== false ? 'true' : 'false') === "true",
+                    cloudStorage: ['plus', 'basic', 'prime', 'premium'].includes((window.userTier || localStorage.getItem('saas_user_tier') || 'free').toLowerCase()),
                     driveFolderMode: getVal('sys-driveFolderMode', currentData.global?.driveFolderMode || 'per_session'),
                     driveParentFolderId: getVal('driveParentFolderId', currentData.global?.driveParentFolderId || ''),
-                    driveMixedFolderId: getVal('driveMixedFolderId', currentData.global?.driveMixedFolderId || ''),
                     driveMixedFolderId: getVal('driveMixedFolderId', currentData.global?.driveMixedFolderId || ''),
 uploadRawPhotos: getVal('sys-uploadRawPhotos', currentData.global?.uploadRawPhotos !== false ? 'true' : 'false') === "true",
 webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResolution || '1080p'),
 
                     // ✅ PENGATURAN PRINTER & DUAL PRINTER (TERSIMPAN PERMANEN)
-                    printer4R: document.getElementById('sys-printer4R') ? document.getElementById('sys-printer4R').value : (currentData.global?.printer4R || ''),
-                    printer4R_2: document.getElementById('sys-printer4R_2') ? document.getElementById('sys-printer4R_2').value : (currentData.global?.printer4R_2 || ''),
-                    dualPrinterEnabled: getCheck('sys-dualPrinterEnabled', currentData.global?.dualPrinterEnabled || false),
-                    printerA4: document.getElementById('sys-printerA4') ? document.getElementById('sys-printerA4').value : (currentData.global?.printerA4 || ''),
-                    printerA4_2: document.getElementById('sys-printerA4_2') ? document.getElementById('sys-printerA4_2').value : (currentData.global?.printerA4_2 || ''),
-                    
+                 printer4R: document.getElementById('sys-printer4R') ? document.getElementById('sys-printer4R').value : (currentData.global?.printer4R || ''),
+                 printer4R_2: document.getElementById('sys-printer4R_2') ? document.getElementById('sys-printer4R_2').value : (currentData.global?.printer4R_2 || ''),
+                 dualPrinterEnabled: getCheck('sys-dualPrinterEnabled', currentData.global?.dualPrinterEnabled || false),
+                 dualPrinterA4Enabled: getCheck('sys-dualPrinterA4Enabled', currentData.global?.dualPrinterA4Enabled || false),
+                 printerA4: document.getElementById('sys-printerA4') ? document.getElementById('sys-printerA4').value : (currentData.global?.printerA4 || ''),
+                 printerA4_2: document.getElementById('sys-printerA4_2') ? document.getElementById('sys-printerA4_2').value : (currentData.global?.printerA4_2 || ''),
+showPoseGuide: getCheck('sys-showPoseGuide', currentData.global?.showPoseGuide !== false),
+dashboardLayout: currentData.global?.dashboardLayout || 'sidebar',
                     canonIso: getVal('sys-canonIso', currentData.global?.canonIso || 'auto'),
                     canonTv: getVal('sys-canonTv', currentData.global?.canonTv || 'auto'),
                     canonAv: getVal('sys-canonAv', currentData.global?.canonAv || 'auto'),
@@ -4621,9 +5060,7 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
         }
     };
 
-    window.toggleDriveFolderModeUI = function() {
-        if (window.simpanPengaturanSilent) window.simpanPengaturanSilent();
-    };
+    window.toggleDriveFolderModeUI = function() {};
     // Pastikan tombol stepper +/- Kamera Pro juga langsung Auto-Save ke file JSON selain menembak kamera
     const origStepExposure = window.stepExposure;
     if (typeof origStepExposure === 'function') {
@@ -4635,19 +5072,20 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
 
     // Daftar seluruh ID input pengaturan umum & kamera
    const generalSettingIds = [
-        'sys-usePin', 'sys-adminPin',
-        'clg-sessionTimer', 'clg-timer', 'clg-maxRetake', 'pb-sessionTimer',
-        'sys-cameraEngine', 'sys-webcamResolution', 'sys-cameraOrientation', 'sys-mirrorCamera', 'sys-takeFromRemote',
-        'sys-brightness', 'sys-flashWorkaround',
-        'sys-dualPrinterEnabled', 'sys-printer4R', 'sys-printer4R_2', 'sys-printerA4',
-        'sys-livePhoto', 'sys-photoGif',
-        'sys-canonIso', 'sys-canonTv', 'sys-canonAv',
-        'sys-cloudStorage', 'sys-driveFolderMode', 'driveParentFolderId', 'driveMixedFolderId', 'sys-uploadRawPhotos',
-        'wa-message-text',
-        'sys-qrisPriceStatic', 'sys-extraPrintPriceStatic',
-        'sys-discountEnabled',
-        'sys-dualCameraEnabled', 'sys-cameraEngine2', 'sys-allowLiveCameraSwitch', 'sys-webcamDeviceId1', 'sys-webcamDeviceId2'
-    ];
+     'sys-usePin', 'sys-adminPin',
+     'clg-sessionTimer', 'clg-timer', 'clg-maxRetake', 'pb-sessionTimer',
+     'sys-webcamResolution', 'sys-cameraOrientation', 'sys-mirrorCamera', 'sys-takeFromRemote',
+     'sys-brightness', 'sys-flashWorkaround',
+     'sys-dualPrinterEnabled', 'sys-printer4R', 'sys-printer4R_2',
+     'sys-dualPrinterA4Enabled', 'sys-printerA4', 'sys-printerA4_2',
+     'sys-livePhoto', 'sys-photoGif',
+     'sys-canonIso', 'sys-canonTv', 'sys-canonAv',
+     'sys-driveFolderMode', 'driveParentFolderId', 'driveMixedFolderId', 'sys-uploadRawPhotos',
+     'wa-message-text', 'sys-showPoseGuide',
+     'sys-qrisPriceStatic', 'sys-extraPrintPriceStatic',
+     'sys-discountEnabled',
+     'sys-dualCameraEnabled', 'sys-cameraEngine2', 'sys-allowLiveCameraSwitch', 'sys-webcamDeviceId1', 'sys-webcamDeviceId2'
+ ];
 
     // Daftar seluruh ID input pengaturan QRIS Dinamis
     const qrisSettingIds = [
@@ -4667,9 +5105,6 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
 
             if (el.tagName === 'SELECT' || el.type === 'checkbox') {
                 el.addEventListener('change', () => {
-                    if (id.startsWith('sys-canon') && typeof tembakKameraSilent === 'function') {
-                        tembakKameraSilent();
-                    }
                     window.simpanPengaturanSilent();
                 });
             } else {
@@ -4715,12 +5150,12 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
     // 🌐 TAMPILKAN URL WEBHOOK OTOMATIS (TANPA PERLU BUAT TOKEN SATU-SATU)
     // =========================================================================
     function upgradeCloudflareWebhookBox() {
-        const cfInput = document.getElementById('input-cf-token');
-        if (!cfInput || cfInput.dataset.upgradedWebhookBox) return;
-        cfInput.dataset.upgradedWebhookBox = 'true';
+    const cfInput = document.getElementById('input-cf-token');
+    if (!cfInput || cfInput.dataset.upgradedWebhookBox) return;
+    const nilaiCfSebelumnya = cfInput.value || '';
 
-        const parentBox = cfInput.parentElement;
-        parentBox.innerHTML = `
+    const parentBox = cfInput.parentElement;
+    parentBox.innerHTML = `
             <label style="color: #0f766e; font-weight: 700; display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
                 <span>🌐 URL Webhook Otomatis (Zero-Config Tunnel):</span>
                 <span style="background: #ccfbf1; color: #0f766e; padding: 2px 8px; border-radius: 10px; font-size: 0.72rem;">Aktif Otomatis</span>
@@ -4738,9 +5173,14 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
             </details>
         `;
 
-        pasangAutoSaveListeners();
-        tarikUrlWebhookOtomatis();
+    const newCfInput = document.getElementById('input-cf-token');
+    if (newCfInput) {
+        newCfInput.dataset.upgradedWebhookBox = 'true';
+        if (nilaiCfSebelumnya) newCfInput.value = nilaiCfSebelumnya;
     }
+    pasangAutoSaveListeners();
+    tarikUrlWebhookOtomatis();
+}
 
     window.salinWebhookOtomatis = function() {
         const el = document.getElementById('auto-webhook-url-display');
@@ -4770,6 +5210,264 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
         pasangAutoSaveListeners();
     }, 800);
 })();
+</script>
+<!-- ========================================================================= -->
+<!-- ✨ OPSIONAL TOP NAVBAR (2 BARIS RATA TENGAH + ANTI-BUG TOMBOL KEMBALI)   -->
+<!-- ========================================================================= -->
+<style id="minimalist-top-navbar-styles">
+    * { box-sizing: border-box; }
+    .sidebar-nav-scroll { display: flex; flex-direction: column; flex: 1; }
+
+    /* Pastikan tombol kembali selalu bisa diklik di semua mode */
+    .btn-floating-back,
+    .btn-floating-back * {
+        -webkit-app-region: no-drag !important;
+    }
+    .btn-floating-back svg { pointer-events: none; }
+
+    /* === MODE TOPBAR AKTIF === */
+    body[data-layout="topbar"] {
+        display: flex !important;
+        flex-direction: column !important;
+        height: 100vh !important;
+        width: 100vw !important;
+        overflow: hidden !important;
+    }
+    body[data-layout="topbar"] .menu-toggle { display: none !important; }
+
+    body[data-layout="topbar"] .sidebar {
+        width: 100% !important;
+        height: auto !important;
+        position: relative !important;
+        transform: none !important;
+        border-right: none !important;
+        border-bottom: 2px solid var(--ink) !important;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06) !important;
+        overflow: visible !important;
+        flex-shrink: 0 !important;
+        z-index: 200 !important;
+    }
+
+    /* JANGAN pakai -webkit-app-region: drag di sini agar tidak memblokir tombol Kembali! */
+    body[data-layout="topbar"] .sidebar-header {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        gap: 10px !important;
+        padding: 8px 70px 6px 22px !important;
+        margin-bottom: 0 !important;
+        border-bottom: 1px dashed rgba(0, 0, 0, 0.14) !important;
+        text-align: left !important;
+        -webkit-app-region: no-drag !important;
+    }
+    body[data-layout="topbar"] .sidebar-header .sidebar-logo-icon {
+        font-size: 1.4rem !important;
+        margin-bottom: 0 !important;
+        text-shadow: none !important;
+    }
+    body[data-layout="topbar"] .sidebar-header h1 {
+        font-size: 1.25rem !important;
+    }
+    body[data-layout="topbar"] .sidebar-header .badge-admin {
+        margin-top: 0 !important;
+        font-size: 0.7rem !important;
+        padding: 3px 10px !important;
+        text-transform: none !important;
+    }
+
+    /* TAB 2 BARIS RATA TENGAH (TANPA SWIPE / TANPA OVERFLOW HORIZONTAL) */
+    body[data-layout="topbar"] .sidebar-nav-scroll {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 6px 8px !important;
+        padding: 8px 20px 10px 20px !important;
+        width: 100% !important;
+        max-width: 1180px !important;
+        margin: 0 auto !important;
+        overflow: visible !important;
+        -webkit-app-region: no-drag !important;
+    }
+
+    body[data-layout="topbar"] .nav-label { display: none !important; }
+    body[data-layout="topbar"] .nav-menu { display: contents !important; }
+    body[data-layout="topbar"] .nav-item {
+        flex: 0 0 auto !important;
+        padding: 5px 11px !important;
+        margin: 0 !important;
+        border-radius: 10px !important;
+        font-size: 0.78rem !important;
+        gap: 5px !important;
+        white-space: nowrap !important;
+        transform: none !important;
+        box-shadow: none !important;
+        border: 1.5px solid transparent !important;
+    }
+    body[data-layout="topbar"] .nav-item:hover { transform: translateY(-1px) !important; }
+    body[data-layout="topbar"] .nav-item.active {
+        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.14) !important;
+    }
+
+    body[data-layout="topbar"] .btn-floating-back {
+        top: 6px !important;
+        right: 18px !important;
+        width: 36px !important;
+        height: 36px !important;
+        box-shadow: none !important;
+        border-width: 2px !important;
+        -webkit-app-region: no-drag !important;
+        pointer-events: auto !important;
+        z-index: 100001 !important;
+        cursor: pointer !important;
+    }
+    body[data-layout="topbar"] .btn-floating-back svg { width: 18px !important; height: 18px !important; }
+
+    body[data-layout="topbar"] .main-content {
+        flex: 1 !important;
+        width: 100% !important;
+        height: auto !important;
+        padding: 20px 28px 50px 28px !important;
+    }
+    body[data-layout="topbar"] #autosave-status-pill {
+        top: auto !important;
+        bottom: 20px !important;
+        right: 24px !important;
+    }
+
+    /* Dukungan Tema Blush Pastel (.theme-dark) saat Mode Topbar */
+    body.theme-dark[data-layout="topbar"] .sidebar {
+        border-bottom: 2px solid #f5d0dc !important;
+        box-shadow: 0 6px 20px rgba(219, 112, 147, 0.08) !important;
+    }
+    body.theme-dark[data-layout="topbar"] .sidebar-header { border-bottom-color: #f5d0dc !important; }
+    body.theme-dark[data-layout="topbar"] .nav-item.active { border-color: #db7093 !important; }
+
+    .badge-version {
+        display: inline-block;
+        margin-top: 6px;
+        font-size: 0.7rem;
+        font-weight: 700;
+        background: var(--yellow);
+        color: var(--ink);
+        border: 1.5px solid var(--ink);
+        padding: 2px 10px;
+        border-radius: 20px;
+        letter-spacing: 0.4px;
+    }
+    body.theme-dark .badge-version {
+        background: #fceef2;
+        color: #9e4261;
+        border-color: #f5d0dc;
+    }
+    body[data-layout="topbar"] .sidebar-header .badge-version {
+        margin-top: 0 !important;
+        padding: 3px 9px !important;
+    }
+
+    @media (max-width: 1150px) {
+        body[data-layout="topbar"] .grid-3 { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 850px) {
+        body[data-layout="topbar"] .sidebar-header .badge-admin { display: none !important; }
+        body[data-layout="topbar"] .sidebar-nav-scroll { padding: 6px 10px 8px 10px !important; gap: 4px 5px !important; }
+        body[data-layout="topbar"] .nav-item { font-size: 0.74rem !important; padding: 4px 8px !important; }
+        body[data-layout="topbar"] .main-content { padding: 16px 14px 50px 14px !important; }
+        body[data-layout="topbar"] .grid-2,
+        body[data-layout="topbar"] .grid-3 { grid-template-columns: 1fr !important; }
+    }
+</style>
+
+<script>
+    // Izinkan geser tab navbar ke kiri/kanan pakai scroll wheel mouse saat jendela diperkecil
+    const tabsRowEl = document.getElementById('topbar-tabs-scroll');
+    if (tabsRowEl) {
+        tabsRowEl.addEventListener('wheel', (e) => {
+            if (tabsRowEl.scrollWidth > tabsRowEl.clientWidth) {
+                e.preventDefault();
+                tabsRowEl.scrollLeft += e.deltaY;
+            }
+        }, { passive: false });
+    }
+</script>
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const params = new URLSearchParams(window.location.search);
+        const targetTab = params.get('tab');
+        if (targetTab) {
+            const navBtn = document.querySelector(`.nav-item[onclick*="'${targetTab}'"]`);
+            if (navBtn && typeof bukaTab === 'function') {
+                bukaTab(targetTab, navBtn);
+            }
+        }
+    });
+</script>
+<!-- BANNER PERINGATAN KETIDAKSESUAIAN KAMERA -->
+<div id="camera-mismatch-banner" style="display: none; position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 999998; background: #fff1f2; border: 3px solid #ef4444; box-shadow: 0 12px 30px rgba(239, 68, 68, 0.28); border-radius: 20px; padding: 14px 20px; max-width: 680px; width: 92%; align-items: center; justify-content: space-between; gap: 14px;">
+    <div style="text-align: left; flex: 1;">
+        <div style="font-weight: 700; color: #b91c1c; font-size: 0.98rem;">⚠️ Kamera Eksternal Tidak Sesuai Pengaturan!</div>
+        <div id="camera-mismatch-desc" style="font-size: 0.84rem; color: #475569; margin-top: 2px; line-height: 1.35;"></div>
+    </div>
+    <div style="display: flex; gap: 8px; flex-shrink: 0;">
+        <button type="button" id="btn-fix-cam-mismatch" style="background: #ef4444; color: #fff; border: none; padding: 9px 14px; border-radius: 50px; font-weight: 700; font-size: 0.82rem; cursor: pointer; font-family: 'Fredoka', sans-serif;">⚙️ Ganti Sekarang</button>
+        <button type="button" onclick="document.getElementById('camera-mismatch-banner').style.display='none'" style="background: #e2e8f0; color: #334155; border: none; padding: 9px 12px; border-radius: 50px; font-weight: 700; font-size: 0.82rem; cursor: pointer;">✕</button>
+    </div>
+</div>
+
+<script>
+(function() {
+    function renderCameraMismatchBanner(info) {
+        const banner = document.getElementById('camera-mismatch-banner');
+        const desc = document.getElementById('camera-mismatch-desc');
+        const btnFix = document.getElementById('btn-fix-cam-mismatch');
+        if (!banner || !desc || !btnFix) return;
+
+        if (!info || !info.mismatch) {
+            banner.style.display = 'none';
+            return;
+        }
+
+        const brandLabel = (info.detectedBrand || '').toUpperCase();
+        const currLabel = (info.currentEngine || 'webcam').toUpperCase();
+        desc.innerHTML = `Terdeteksi kamera <b>${info.detectedModel}</b> di USB, tetapi pengaturan Hardware masih disetel ke <b>${currLabel}</b>. Ubah ke <b>${brandLabel}</b> agar kamera berfungsi optimal.`;
+
+        btnFix.onclick = async () => {
+            const navHw = document.querySelector(`.nav-item[onclick*="'tab-hardware'"]`);
+            if (navHw && typeof bukaTab === 'function') bukaTab('tab-hardware', navHw);
+            const sel = document.getElementById('sys-cameraEngine');
+            if (sel && info.detectedBrand) {
+                sel.value = info.detectedBrand;
+                sel.style.boxShadow = '0 0 0 4px rgba(239, 68, 68, 0.35)';
+                setTimeout(() => { sel.style.boxShadow = ''; }, 2500);
+                if (typeof ubahEngineKameraUI === 'function') await ubahEngineKameraUI();
+            }
+            banner.style.display = 'none';
+        };
+
+        banner.style.display = 'flex';
+    }
+
+    // Cek saat halaman pertama kali dibuka (kamera dicolok sebelum app dibuka)
+    fetch('/api/sys-status?t=' + Date.now()).then(r => r.json()).then(d => {
+        if (d.cameraMismatch) renderCameraMismatchBanner(d.cameraMismatch);
+    }).catch(() => {});
+
+    // Pantau real-time jika kamera dicolok di tengah-tengah
+    if (typeof io !== 'undefined') {
+        const dashSocket = io();
+        dashSocket.on('camera-mismatch', (info) => renderCameraMismatchBanner(info));
+    }
+})();
+</script>
+<script>
+    fetch('/api/app-info?t=' + Date.now())
+        .then(r => r.json())
+        .then(d => {
+            const el = document.getElementById('teks-versi-app');
+            if (el && d.version) el.innerText = `v${d.version}`;
+        }).catch(() => {});
 </script>
 </body>
 </html>

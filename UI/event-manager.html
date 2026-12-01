@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Lacasabooth.id - Event Manager</title>
+    <script src="/socket.io/socket.io.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/assets/theme.css">
     
@@ -111,25 +112,31 @@
             .modal-content { padding: 30px 20px; }
         }
         
-        .btn-matikan-sistem {
+        .top-right-controls {
             position: fixed;
-            top: 25px;
-            right: 25px;
-            background: transparent;
-            color: var(--ink);
-            border: 2px solid transparent;
-            padding: 6px 15px;
-            border-radius: 12px;
-            font-family: 'Fredoka', sans-serif;
-            font-weight: 600;
-            font-size: 0.9rem;
-            cursor: pointer;
-            opacity: 0.3; 
-            transition: 0.3s;
-            z-index: 100000; 
+            top: 20px;
+            right: 22px;
+            z-index: 100000;
             display: flex;
             align-items: center;
             gap: 8px;
+        }
+        .btn-matikan-sistem {
+            background: transparent;
+            color: var(--ink);
+            border: 2px solid transparent;
+            padding: 6px 14px;
+            border-radius: 12px;
+            font-family: 'Fredoka', sans-serif;
+            font-weight: 600;
+            font-size: 0.88rem;
+            cursor: pointer;
+            opacity: 0.38;
+            transition: 0.25s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
         }
         .btn-matikan-sistem:hover {
             opacity: 1;
@@ -137,6 +144,182 @@
             color: #ef4444;
             border-color: #ef4444;
             box-shadow: 4px 4px 0px rgba(239, 68, 68, 0.2);
+        }
+
+        /* Tombol Layar Penuh: cukup jelas terlihat tapi tetap kalem (tidak mencolok) */
+        .btn-matikan-sistem.btn-fs-lp {
+            opacity: 0.78;
+            background: rgba(255, 255, 255, 0.72);
+            border: 1.5px solid rgba(30, 41, 59, 0.22);
+            backdrop-filter: blur(4px);
+        }
+        .btn-matikan-sistem.btn-fs-lp:hover {
+            opacity: 1;
+            background: var(--paper-white);
+            color: var(--ink);
+            border-color: var(--ink);
+            box-shadow: 3px 3px 0px rgba(0, 0, 0, 0.15);
+            transform: translateY(-1px);
+        }
+
+        /* Responsive: dorong judul ke bawah agar tidak pernah tertumpuk di layar sempit / potret */
+        @media (max-width: 1024px) {
+            .top-right-controls {
+                position: absolute;
+                top: 14px;
+                right: 16px;
+                gap: 6px;
+            }
+            .btn-matikan-sistem {
+                font-size: 0.8rem;
+                padding: 5px 11px;
+                gap: 5px;
+            }
+            .container {
+                padding-top: 72px !important;
+            }
+        }
+        /* === TOMBOL DETAIL FITUR (POJOK KIRI BAWAH, TANPA KOTAK BORDER) === */
+        .top-left-controls {
+            position: fixed;
+            bottom: 18px;
+            left: 20px;
+            z-index: 100000;
+            display: flex;
+            align-items: center;
+        }
+        .btn-detail-minimal {
+            background: transparent;
+            color: var(--ink);
+            border: none;
+            box-shadow: none;
+            padding: 6px 10px;
+            border-radius: 10px;
+            font-family: 'Fredoka', sans-serif;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            opacity: 0.72;
+            transition: 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+        }
+        .btn-detail-minimal:hover {
+            opacity: 1;
+            background: rgba(0, 0, 0, 0.06);
+            transform: translateY(-1px);
+        }
+        @media (max-width: 1024px) {
+            .top-left-controls {
+                bottom: 12px;
+                left: 12px;
+            }
+            .btn-detail-minimal {
+                font-size: 0.82rem;
+            }
+        }
+
+        /* === MODAL DETAIL FITUR & PEMBARUAN === */
+        .feature-modal-tabs {
+            display: flex;
+            gap: 8px;
+            margin: 12px 0 14px 0;
+        }
+        .feature-tab-btn {
+            flex: 1;
+            padding: 9px 12px;
+            border-radius: 14px;
+            border: 2px solid var(--ink);
+            background: var(--bg-color);
+            color: var(--ink);
+            font-family: 'Fredoka', sans-serif;
+            font-weight: 700;
+            font-size: 0.86rem;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .feature-tab-btn.active {
+            background: var(--ink);
+            color: var(--paper-white);
+            box-shadow: 3px 3px 0px var(--blue);
+        }
+        .feature-scroll-list {
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+            max-height: 46vh;
+            overflow-y: auto;
+            text-align: left;
+            padding-right: 4px;
+            margin-bottom: 14px;
+        }
+        .feature-card-item {
+            background: var(--bg-color);
+            border: 2px solid var(--ink);
+            border-radius: 14px;
+            padding: 10px 13px;
+        }
+        .feature-card-item.highlight {
+            background: #fdf2f8;
+            border-color: #db7093;
+        }
+        .feature-card-title {
+            font-weight: 700;
+            font-size: 0.92rem;
+            color: var(--ink);
+            margin-bottom: 3px;
+        }
+        .feature-card-desc {
+            font-size: 0.8rem;
+            color: #475569;
+            line-height: 1.38;
+            margin: 0;
+        }
+        .version-pill-modal {
+            display: inline-block;
+            background: var(--yellow);
+            color: var(--ink);
+            border: 2px solid var(--ink);
+            padding: 2px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+        @media (max-width: 768px) {
+            .doodle-flags { width: 165px; }
+            .container {
+                padding: 72px 15px 30px 15px !important;
+            }
+        }
+        /* === MODAL CHECKLIST PRE-LAUNCH === */
+        .setup-checklist { display: flex; flex-direction: column; gap: 10px; text-align: left; margin: 14px 0 18px 0; }
+        .setup-item {
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            padding: 12px 14px; border-radius: 16px; border: 2px solid var(--ink);
+            background: var(--bg-color);
+        }
+        .setup-item.missing { background: #fff1f2; border-color: #ef4444; }
+        .setup-item.optional { background: #fffbeb; border-color: #f59e0b; }
+        .setup-item.ready { background: #ecfdf5; border-color: #10b981; }
+        .setup-item-info { flex: 1; min-width: 0; }
+        .setup-item-title { font-weight: 700; font-size: 0.96rem; color: var(--ink); margin-bottom: 3px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .setup-item-desc { font-size: 0.8rem; color: #475569; line-height: 1.35; margin: 0; }
+        .setup-tag { font-size: 0.68rem; font-weight: 700; padding: 2px 8px; border-radius: 20px; border: 1.5px solid var(--ink); }
+        .setup-tag.wajib { background: #fee2e2; color: #b91c1c; border-color: #ef4444; }
+        .setup-tag.opsional { background: #fef3c7; color: #b45309; border-color: #f59e0b; }
+        .setup-tag.siap { background: #dcfce7; color: #15803d; border-color: #10b981; }
+        .btn-go-setup {
+            flex-shrink: 0; background: var(--ink); color: #ffffff; border: 2px solid var(--ink);
+            padding: 7px 14px; border-radius: 50px; font-weight: 600; font-size: 0.8rem;
+            cursor: pointer; font-family: 'Fredoka', sans-serif; transition: 0.2s; white-space: nowrap;
+        }
+        .btn-go-setup:hover { background: var(--blue); color: var(--ink); transform: translateY(-2px); }
+        .free-info-box {
+            background: #eff6ff; border: 2px dashed #3b82f6; border-radius: 16px;
+            padding: 14px; text-align: left; font-size: 0.86rem; color: #1e3a8a; line-height: 1.5; margin: 12px 0 16px 0;
         }
     </style>
 </head>
@@ -403,6 +586,19 @@
             </div>
         </div>
     </div>
+    <!-- MODAL PERINGATAN SETUP SEBELUM LAUNCH -->
+    <div class="modal-overlay" id="setupChecklistModal" style="z-index: 100002;">
+        <div class="modal-content" style="max-width: 540px;">
+            <button class="btn-close-modal" id="btn-close-setup-modal" onclick="tutupSetupModal()">✕</button>
+            <div id="setup-modal-icon" style="font-size: 3rem; margin-bottom: 6px;">🛠️</div>
+            <h2 class="modal-title" id="setup-modal-title" style="font-size: 2.3rem;">Lengkapi Setup Dulu!</h2>
+            <p class="modal-subtitle" id="setup-modal-subtitle" style="margin-bottom: 10px;"></p>
+
+            <div id="setup-checklist-body" class="setup-checklist"></div>
+
+            <div id="setup-modal-actions" style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px;"></div>
+        </div>
+    </div>
 
     <!-- UI VIRTUAL KEYBOARD -->
     <div id="virtual-keyboard">
@@ -564,8 +760,9 @@ import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signO
 
    // ==== [DARURAT - BEBAS KUNCI PERANGKAT] CEK LISENSI TANPA LOGOUT PAKSA ====
     async function checkUserLicense(user) {
+        const prevTierBeforeCheck = (localStorage.getItem('saas_user_tier') || 'free').toLowerCase();
         let tier = localStorage.getItem('saas_user_tier') || "free";
-
+        
         try {
             if (!navigator.onLine) throw new Error("Mode Offline");
 
@@ -589,6 +786,9 @@ import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signO
                 }
             }
             localStorage.setItem('saas_user_tier', tier);
+            if (prevTierBeforeCheck === 'free' && ['plus', 'basic', 'prime', 'premium'].includes(tier.toLowerCase())) {
+            localStorage.setItem('lacasa_just_upgraded_tier', tier.toLowerCase());
+        }
         } catch (err) {
             console.warn("⚠️ [OFFLINE SHIELD] Event Manager menggunakan lisensi tersimpan:", tier);
         }
@@ -829,15 +1029,240 @@ import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signO
             }
         }
 
+        let pendingLaunchEvent = null;
+
+        function tutupSetupModal() {
+            document.getElementById('setupChecklistModal').style.display = 'none';
+            pendingLaunchEvent = null;
+        }
+
+        function bukaPengaturanTab(tabId) {
+            window.location.href = `/dashboard.html?tab=${encodeURIComponent(tabId)}`;
+        }
+
+        async function eksekusiLaunchEvent(eventDipilih) {
+            try {
+                const launchRes = await fetch('/api/launch-event', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ event: eventDipilih })
+                });
+                const launchData = await launchRes.json();
+                if (launchData.success) {
+                    window.location.href = launchData.url;
+                } else {
+                    alert("Gagal meluncurkan event!");
+                }
+            } catch (e) {
+                alert("Gagal meluncurkan mesin!");
+            }
+        }
+
         async function luncurkanEvent(id) {
             try {
-                const res = await fetch('/api/events'); const data = await res.json(); const eventDipilih = data.events.find(e => e.id === id);
-                if(eventDipilih) { const launchRes = await fetch('/api/launch-event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event: eventDipilih }) }); const launchData = await launchRes.json(); if(launchData.success) { window.location.href = launchData.url; } }
-            } catch(e) { alert("Gagal meluncurkan mesin!"); }
+                const res = await fetch('/api/events');
+                const data = await res.json();
+                const eventDipilih = (data.events || []).find(e => e.id === id);
+                if (!eventDipilih) return;
+                
+                const tier = (window.userTier || localStorage.getItem('saas_user_tier') || 'free').toLowerCase();
+                const isFree = (tier === 'free');
+                const isPrime = (tier === 'prime' || tier === 'premium');
+
+                // Ambil status Printer, G-Drive, dan Bot WA secara paralel
+                const [setRes, driveRes, waRes] = await Promise.all([
+                    fetch(`/api/settings?t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => ({})),
+                    fetch(`/api/check-drive-status?t=${Date.now()}`).then(r => r.json()).catch(() => ({})),
+                    fetch(`/api/wa-status?t=${Date.now()}`).then(r => r.json()).catch(() => ({}))
+                ]);
+
+                const g = setRes.global || {};
+                const isNewspaper = (eventDipilih.mode === 'newspaper');
+                const printerTerpilih = isNewspaper ? (g.printerA4 || '').trim() : (g.printer4R || '').trim();
+                const isPrinterReady = printerTerpilih !== '';
+
+                // Cek G-Drive (akun tertaut + folder ID sesuai mode terisi)
+                const driveMode = g.driveFolderMode || 'per_session';
+                const folderIdAktif = driveMode === 'single_mixed'
+                    ? ((g.driveMixedFolderId || g.driveParentFolderId || '').trim())
+                    : ((g.driveParentFolderId || '').trim());
+                const isDriveReady = Boolean(driveRes.hasOauth && driveRes.hasToken && folderIdAktif);
+
+                // Cek Bot WA (khusus Prime & opsional)
+                const isWaReady = (waRes.status === 'READY');
+
+                // ==========================================================
+                // 🆓 JALUR TIER FREE: Pop-up Info (Bisa Di-close & Lanjut)
+                // ==========================================================
+                if (isFree) {
+                    pendingLaunchEvent = eventDipilih;
+                    document.getElementById('btn-close-setup-modal').style.display = 'flex';
+                    document.getElementById('setup-modal-icon').innerText = 'ℹ️';
+                    document.getElementById('setup-modal-title').innerText = 'Info Paket Free';
+                    document.getElementById('setup-modal-subtitle').innerText = 'Sebelum memulai sesi, perhatikan beberapa hal berikut:';
+
+                    let htmlFree = '';
+                    if (!isPrinterReady) {
+                        htmlFree += `
+                            <div class="setup-item optional">
+                                <div class="setup-item-info">
+                                    <div class="setup-item-title">🖨️ Printer Belum Dipilih <span class="setup-tag opsional">Disarankan</span></div>
+                                    <p class="setup-item-desc">Atur printer terlebih dahulu agar hasil cetak di akhir sesi langsung sesuai ukuran kertas.</p>
+                                </div>
+                                <button type="button" class="btn-go-setup" onclick="bukaPengaturanTab('tab-hardware')">Atur Printer</button>
+                            </div>
+                        `;
+                    }
+
+                    htmlFree += `
+                        <div class="free-info-box">
+                            <b>☁️ Catatan Download Foto (Tier Free):</b><br>
+                            Pada paket <b>Free</b>, hasil foto sesi <b>tidak dapat langsung di-download melalui QR Code (Google Drive Online)</b>.<br><br>
+                            Untuk mengambil hasil foto, silakan buka menu <b>Dashboard &rarr; Galeri Foto</b> lalu gunakan fitur <b>Export ke Folder Lokal (Pictures)</b>.<br><br>
+                            ⭐ <b>Ingin QR Code otomatis, Google Drive, Template Custom, &amp; Bot WhatsApp?</b> Upgrade ke paket <b>Plus</b> atau <b>Prime</b> sekarang!
+                        </div>
+                    `;
+
+                    document.getElementById('setup-checklist-body').innerHTML = htmlFree;
+                    document.getElementById('setup-modal-actions').innerHTML = `
+                        <button type="button" class="btn-modal" style="flex: 1; margin-top: 0; background: var(--yellow); color: var(--ink);" onclick="bukaPengaturanTab('tab-subscription')">⭐ Lihat Paket Langganan</button>
+                        <button type="button" class="btn-modal" style="flex: 1; margin-top: 0; background: var(--green); color: var(--ink);" onclick="const ev = pendingLaunchEvent; tutupSetupModal(); if(ev) eksekusiLaunchEvent(ev);">🚀 Lanjut Launch</button>
+                    `;
+                    document.getElementById('setupChecklistModal').style.display = 'flex';
+                    return;
+                }
+
+                // ==========================================================
+                // ⭐ JALUR TIER PLUS & PRIME: Printer & G-Drive WAJIB, WA Opsional
+                // ==========================================================
+                const wajibKurang = !isPrinterReady || !isDriveReady;
+                const waOpsionalKurang = isPrime && !isWaReady;
+
+                // Jika semua sudah siap, langsung meluncur tanpa popup!
+                if (!wajibKurang && !waOpsionalKurang) {
+                    return eksekusiLaunchEvent(eventDipilih);
+                }
+
+                pendingLaunchEvent = eventDipilih;
+                document.getElementById('btn-close-setup-modal').style.display = 'flex';
+                document.getElementById('setup-modal-icon').innerText = wajibKurang ? '⚠️' : '🤖';
+                document.getElementById('setup-modal-title').innerText = wajibKurang ? 'Wajib Setup Dahulu!' : 'Pengingat Bot WhatsApp';
+                document.getElementById('setup-modal-subtitle').innerText = wajibKurang
+                    ? 'Lengkapi pengaturan wajib di bawah ini sebelum meluncurkan sesi agar tidak terkendala saat acara:'
+                    : 'Printer & Google Drive sudah siap! Bot WhatsApp belum tertaut (opsional):';
+
+                let itemsHtml = '';
+
+                // 1. Status Printer
+                itemsHtml += `
+                    <div class="setup-item ${isPrinterReady ? 'ready' : 'missing'}">
+                        <div class="setup-item-info">
+                            <div class="setup-item-title">
+                                ${isPrinterReady ? '✅' : '❌'} Setup Printer (${isNewspaper ? 'A4 Newspaper' : '4R Collage/Studio'})
+                                <span class="setup-tag ${isPrinterReady ? 'siap' : 'wajib'}">${isPrinterReady ? 'Siap' : 'Wajib'}</span>
+                            </div>
+                            <p class="setup-item-desc">${isPrinterReady
+                                ? `Printer aktif: <b>${printerTerpilih}</b>`
+                                : 'Pilih dan atur printer dulu agar saat cetak di akhir sesi ukuran & kualitas sudah sesuai.'}</p>
+                        </div>
+                        ${isPrinterReady ? '' : `<button type="button" class="btn-go-setup" onclick="bukaPengaturanTab('tab-hardware')">Atur Printer ›</button>`}
+                    </div>
+                `;
+
+                // 2. Status Google Drive
+                itemsHtml += `
+                    <div class="setup-item ${isDriveReady ? 'ready' : 'missing'}">
+                        <div class="setup-item-info">
+                            <div class="setup-item-title">
+                                ${isDriveReady ? '✅' : '❌'} Koneksi Google Drive
+                                <span class="setup-tag ${isDriveReady ? 'siap' : 'wajib'}">${isDriveReady ? 'Siap' : 'Wajib'}</span>
+                            </div>
+                            <p class="setup-item-desc">${isDriveReady
+                                ? 'Akun Google Drive & folder tujuan sudah terhubung.'
+                                : 'Tautkan Google Drive agar foto hasil sesi otomatis terunggah dan bisa di-download customer lewat QR.'}</p>
+                        </div>
+                        ${isDriveReady ? '' : `<button type="button" class="btn-go-setup" onclick="bukaPengaturanTab('tab-gdrive')">Setup G-Drive ›</button>`}
+                    </div>
+                `;
+
+                // 3. Status Bot WhatsApp (khusus Prime & Opsional)
+                if (isPrime) {
+                    itemsHtml += `
+                        <div class="setup-item ${isWaReady ? 'ready' : 'optional'}">
+                            <div class="setup-item-info">
+                                <div class="setup-item-title">
+                                    ${isWaReady ? '✅' : '⚠️'} Bot WhatsApp
+                                    <span class="setup-tag ${isWaReady ? 'siap' : 'opsional'}">${isWaReady ? 'Siap' : 'Opsional'}</span>
+                                </div>
+                                <p class="setup-item-desc">${isWaReady
+                                    ? 'Bot WhatsApp terhubung dan siap mengirim link foto.'
+                                    : 'Tautkan WhatsApp agar fitur kirim link foto otomatis ke nomor customer bisa digunakan.'}</p>
+                            </div>
+                            ${isWaReady ? '' : `<button type="button" class="btn-go-setup" style="background:#f59e0b; border-color:#b45309;" onclick="bukaPengaturanTab('tab-whatsapp')">Tautkan WA ›</button>`}
+                        </div>
+                    `;
+                }
+
+                document.getElementById('setup-checklist-body').innerHTML = itemsHtml;
+
+                // Tombol Aksi Bawah:
+                // Jika ada item WAJIB yang belum beres -> Blokir Launch, arahkan ke pengaturan
+                // Jika hanya WA Opsional yang belum beres -> Boleh tetap Launch atau tautkan WA
+                if (wajibKurang) {
+                    const firstTargetTab = !isPrinterReady ? 'tab-hardware' : 'tab-gdrive';
+                    document.getElementById('setup-modal-actions').innerHTML = `
+                        <button type="button" class="btn-modal" style="flex: 1; margin-top: 0; background: var(--paper-white); color: var(--ink);" onclick="tutupSetupModal()">Tutup</button>
+                        <button type="button" class="btn-modal" style="flex: 1.4; margin-top: 0; background: var(--yellow); color: var(--ink);" onclick="bukaPengaturanTab('${firstTargetTab}')">⚙️ Buka Pengaturan Sekarang</button>
+                    `;
+                } else {
+                    document.getElementById('setup-modal-actions').innerHTML = `
+                        <button type="button" class="btn-modal" style="flex: 1; margin-top: 0; background: var(--yellow); color: var(--ink);" onclick="bukaPengaturanTab('tab-whatsapp')">🤖 Tautkan WA</button>
+                        <button type="button" class="btn-modal" style="flex: 1; margin-top: 0; background: var(--green); color: var(--ink);" onclick="const ev = pendingLaunchEvent; tutupSetupModal(); if(ev) eksekusiLaunchEvent(ev);">🚀 Tetap Launch</button>
+                    `;
+                }
+
+                document.getElementById('setupChecklistModal').style.display = 'flex';
+            } catch (e) {
+                alert("Gagal meluncurkan mesin!");
+            }
         }
         window.onload = muatDaftarEvent;
     </script>
-<!-- TOMBOL LOW PROFILE -->
+    <!-- TOMBOL DETAIL FITUR (POJOK KIRI ATAS - SEJAJAR DENGAN MATIKAN SISTEM) -->
+<div class="top-left-controls">
+    <button id="btn-detail-fitur" class="btn-detail-minimal" onclick="bukaModalDetailFitur('all')">
+        <span style="font-size: 1.05rem;">📖</span> Detail Fitur
+    </button>
+</div>
+
+<!-- MODAL DETAIL FITUR & PEMBARUAN VERSI -->
+<div class="modal-overlay" id="featureGuideModal" style="z-index: 100003;">
+    <div class="modal-content" style="max-width: 600px;">
+        <button class="btn-close-modal" onclick="tutupModalDetailFitur()">✕</button>
+        <div id="feature-modal-badge" class="version-pill-modal">Versi v1.0.0</div>
+        <h2 class="modal-title" id="feature-modal-heading" style="font-size: 2.3rem;">Detail Fitur Lacasabooth ✨</h2>
+        <p class="modal-subtitle" id="feature-modal-sub" style="margin-bottom: 8px;">Kenali seluruh fitur Dashboard dan pembaruan terbaru pada versi ini.</p>
+
+        <div class="feature-modal-tabs">
+            <button type="button" id="ftab-btn-whatsnew" class="feature-tab-btn active" onclick="gantiTabDetailFitur('whatsnew')">🚀 Pembaruan Terbaru</button>
+            <button type="button" id="ftab-btn-all" class="feature-tab-btn" onclick="gantiTabDetailFitur('all')">📋 Semua Fitur Dashboard</button>
+        </div>
+
+        <div id="ftab-panel-whatsnew" class="feature-scroll-list"></div>
+        <div id="ftab-panel-all" class="feature-scroll-list" style="display: none;"></div>
+
+        <button type="button" class="btn-modal" style="background: var(--green); color: var(--ink); margin-top: 4px;" onclick="tutupModalDetailFitur()">✅ Mengerti &amp; Lanjutkan</button>
+    </div>
+</div>
+<!-- TOMBOL LOW PROFILE (LAYAR PENUH & MATIKAN SISTEM) -->
+<div class="top-right-controls">
+    <button id="btn-toggle-fullscreen" class="btn-matikan-sistem btn-fs-lp" onclick="toggleFullscreenApp()">
+        <span style="font-size: 1.1rem;">⛶</span> Layar Penuh
+    </button>
+    <button class="btn-matikan-sistem" onclick="tutupAplikasi()">
+        <span style="font-size: 1.2rem;">⏻</span> Matikan Sistem
+    </button>
+</div><!-- TOMBOL LOW PROFILE -->
 <button class="btn-matikan-sistem" onclick="tutupAplikasi()">
     <span style="font-size: 1.2rem;">⏻</span> Matikan Sistem
 </button>
@@ -934,13 +1359,198 @@ import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signO
         console.log("Lingkungan browser biasa (bukan Electron), Auto-Updater dinonaktifkan.");
     }
 </script>
-<!-- SCRIPT NOTIFIKASI FULLSCREEN OTOMATIS -->
+<!-- SCRIPT TOMBOL FULLSCREEN (SETARA F11 / FN+F11) -->
 <script>
-    // Memunculkan pop-up pemberitahuan 3.5 detik setelah halaman Event Manager dimuat
-    setTimeout(() => {
-        // Karena kita sudah memodifikasi fungsi window.alert menjadi custom UI animasi biru
-        window.alert("💡 Tips: Tekan tombol F11 atau Fn+F11 di keyboard untuk tampilan Layar Penuh (Fullscreen)!");
-    }, 3500);
+    function updateTombolFullscreenUI(isFs) {
+        const btn = document.getElementById('btn-toggle-fullscreen');
+        if (!btn) return;
+        btn.innerHTML = isFs
+            ? '<span style="font-size: 1.1rem;">🗗</span> Keluar Layar Penuh'
+            : '<span style="font-size: 1.1rem;">⛶</span> Layar Penuh';
+    }
+
+    async function toggleFullscreenApp() {
+        try {
+            const { ipcRenderer } = require('electron');
+            const isFs = await ipcRenderer.invoke('toggle-fullscreen');
+            updateTombolFullscreenUI(isFs);
+        } catch (e) {
+            // Fallback jika dibuka di browser biasa (non-Electron)
+            if (!document.fullscreenElement) {
+                await document.documentElement.requestFullscreen().catch(() => {});
+                updateTombolFullscreenUI(true);
+            } else {
+                await document.exitFullscreen().catch(() => {});
+                updateTombolFullscreenUI(false);
+            }
+        }
+    }
+
+    async function sinkronStatusFullscreen() {
+        try {
+            const { ipcRenderer } = require('electron');
+            const isFs = await ipcRenderer.invoke('get-fullscreen-state');
+            updateTombolFullscreenUI(isFs);
+        } catch (e) {
+            updateTombolFullscreenUI(Boolean(document.fullscreenElement));
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', sinkronStatusFullscreen);
+    window.addEventListener('resize', sinkronStatusFullscreen);
+</script>
+<!-- BANNER PERINGATAN KAMERA TIDAK SESUAI (EVENT MANAGER) -->
+<div id="em-cam-mismatch-banner" style="display: none; position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 999998; background: #fff1f2; border: 3px solid #ef4444; box-shadow: 6px 6px 0px #ef4444; border-radius: 20px; padding: 14px 20px; max-width: 640px; width: 92%; align-items: center; justify-content: space-between; gap: 14px; text-align: left;">
+    <div style="flex: 1;">
+        <div style="font-weight: 700; color: #b91c1c; font-size: 0.98rem;">⚠️ Kamera Tercolok Tidak Sesuai Pengaturan!</div>
+        <div id="em-cam-mismatch-desc" style="font-size: 0.84rem; color: #475569; margin-top: 2px; line-height: 1.35;"></div>
+    </div>
+    <div style="display: flex; gap: 8px; flex-shrink: 0;">
+        <button type="button" onclick="window.location.href='/dashboard.html?tab=tab-hardware'" style="background: #ef4444; color: #fff; border: 2px solid #991b1b; padding: 8px 14px; border-radius: 50px; font-weight: 700; font-size: 0.82rem; cursor: pointer; font-family: 'Fredoka', sans-serif;">⚙️ Ubah di Hardware</button>
+        <button type="button" onclick="document.getElementById('em-cam-mismatch-banner').style.display='none'" style="background: #e2e8f0; color: #334155; border: none; padding: 8px 11px; border-radius: 50px; font-weight: 700; font-size: 0.82rem; cursor: pointer;">✕</button>
+    </div>
+</div>
+
+<script>
+(function() {
+    window.latestCamMismatch = { mismatch: false };
+
+    function updateEmCameraMismatch(info) {
+        window.latestCamMismatch = info || { mismatch: false };
+        const banner = document.getElementById('em-cam-mismatch-banner');
+        const desc = document.getElementById('em-cam-mismatch-desc');
+        if (!banner || !desc) return;
+
+        if (!info || !info.mismatch) {
+            banner.style.display = 'none';
+            return;
+        }
+        desc.innerHTML = `Terdeteksi <b>${info.detectedModel}</b> di USB, tetapi Mesin Kamera masih <b>${(info.currentEngine || 'webcam').toUpperCase()}</b>. Ubah dropdown ke <b>${(info.detectedBrand || '').toUpperCase()}</b> dulu sebelum Launch.`;
+        banner.style.display = 'flex';
+    }
+
+    fetch('/api/sys-status?t=' + Date.now()).then(r => r.json()).then(d => {
+        if (d.cameraMismatch) updateEmCameraMismatch(d.cameraMismatch);
+    }).catch(() => {});
+
+    if (typeof io !== 'undefined') {
+        const emSocket = io();
+        emSocket.on('camera-mismatch', (info) => updateEmCameraMismatch(info));
+    }
+})();
+</script>
+<!-- SCRIPT DETAIL FITUR & AUTO-POPUP SAAT INSTAL BARU / UPDATE -->
+<script>
+    let cachedAppVersion = '1.0.0';
+    let cachedChangelog = [];
+
+    const DAFTAR_FITUR_DASHBOARD = [
+        { icon: '🏠', title: 'Dashboard & Keamanan PIN', desc: 'Pantau statistik sesi harian, status kamera USB, kunci keluar layar dengan PIN 4 digit, dan Reset Sistem.' },
+        { icon: '⏱️', title: 'Pengaturan Waktu', desc: 'Atur durasi sesi, hitung mundur jepretan, batas retake per slot (Collage/Newspaper/Fastbooth), dan waktu pilih bingkai Self Studio.' },
+        { icon: '🖥️', title: 'Hardware, Dual Camera & Dual Printer', desc: 'Pilih SDK Kamera (Canon/Sony/Nikon/Fuji/Lumix/Webcam), Mode 2 Kamera, Video Panduan Pose (bisa on/off), serta Setup Printer 1-Klik & Dual Printer 4R/A4 bergantian.' },
+        { icon: '🎬', title: 'Fitur GIF & Live Photo', desc: 'Aktifkan perekaman Live Photo (frame 4:6) dan Animasi GIF dari foto mentah dengan tampilan hasil adaptif otomatis.' },
+        { icon: '📸', title: 'Kamera Pro (Canon EDSDK)', desc: 'Atur ISO, Shutter Speed (Tv), dan Aperture (Av) langsung dari layar beserta Live View preview & sinkronisasi dari bodi kamera.' },
+        { icon: '🖼️', title: 'Kelola Template & Visual Editor', desc: 'Unggah frame Collage/Newspaper massal, atur slot foto drag-and-drop dengan garis magnet pintar, dan Chroma Key otomatis.' },
+        { icon: '🎨', title: 'Tema, Navigasi & Layar Utama', desc: 'Ganti tema UI (Pop Art, Blush Pastel, Minimalist), pilih navigasi Sidebar atau Top Navbar, serta pilih 3 gaya Idle Screen atau unggah video/gambar custom.' },
+        { icon: '⭐', title: 'Langganan (Subscription)', desc: 'Kelola lisensi Free, Plus, dan Prime, perpanjangan otomatis via QRIS NeetPay, atau redeem kode aktivasi instan.' },
+        { icon: '☁️', title: 'Google Drive Otomatis', desc: 'Tautkan akun Google aman tanpa peringatan, buat folder otomatis, pilih mode Per Sesi atau 1 Folder Campur (terbaru paling atas), serta opsi kirim foto mentah.' },
+        { icon: '🤖', title: 'Bot WhatsApp Otomatis', desc: 'Kirim link hasil foto & video langsung ke WhatsApp pelanggan secara otomatis dengan template pesan kustom.' },
+        { icon: '💳', title: 'QRIS Toko (Statis & Dinamis)', desc: 'Dukung QRIS Statis maupun Dinamis otomatis (Midtrans, Xendit, Tripay, Duitku, DOKU, GoBiz, NeetPay) lengkap dengan harga sesi & cetak extra.' },
+        { icon: '🎟️', title: 'Voucher & Kupon Diskon Massal', desc: 'Generate ratusan kartu voucher gratis atau kupon potongan harga ber-QR siap cetak dalam format Word (.doc).' },
+        { icon: '📁', title: 'Galeri Foto & Export Lokal', desc: 'Lihat seluruh hasil foto sesi, cetak ulang, hapus foto, atau export massal ke folder Pictures komputer.' },
+        { icon: '📊', title: 'Laporan Analitik & Info Update', desc: 'Rekap jumlah sesi harian otomatis serta pengecekan pembaruan aplikasi (OTA Update) langsung dari Dashboard.' }
+    ];
+
+    function renderIsiModalFitur() {
+        const panelNew = document.getElementById('ftab-panel-whatsnew');
+        const panelAll = document.getElementById('ftab-panel-all');
+        const badgeEl = document.getElementById('feature-modal-badge');
+
+        if (badgeEl) badgeEl.innerText = `Lacasabooth v${cachedAppVersion}`;
+
+        if (panelNew) {
+            if (cachedChangelog.length > 0) {
+                panelNew.innerHTML = cachedChangelog.map(item => `
+                    <div class="feature-card-item highlight">
+                        <div class="feature-card-title">✨ ${item.title}</div>
+                        <p class="feature-card-desc">${item.desc}</p>
+                    </div>
+                `).join('');
+            } else {
+                panelNew.innerHTML = `<div class="feature-card-item"><p class="feature-card-desc">Semua fitur terbaru sudah aktif pada versi v${cachedAppVersion}.</p></div>`;
+            }
+        }
+
+        if (panelAll) {
+            panelAll.innerHTML = DAFTAR_FITUR_DASHBOARD.map(f => `
+                <div class="feature-card-item">
+                    <div class="feature-card-title">${f.icon} ${f.title}</div>
+                    <p class="feature-card-desc">${f.desc}</p>
+                </div>
+            `).join('');
+        }
+    }
+
+    function gantiTabDetailFitur(tab) {
+        const isNew = (tab === 'whatsnew');
+        document.getElementById('ftab-panel-whatsnew').style.display = isNew ? 'flex' : 'none';
+        document.getElementById('ftab-panel-all').style.display = isNew ? 'none' : 'flex';
+        document.getElementById('ftab-btn-whatsnew').classList.toggle('active', isNew);
+        document.getElementById('ftab-btn-all').classList.toggle('active', !isNew);
+    }
+
+    function bukaModalDetailFitur(defaultTab = 'whatsnew', isAutoPopup = false) {
+        renderIsiModalFitur();
+        gantiTabDetailFitur(defaultTab);
+        const heading = document.getElementById('feature-modal-heading');
+        if (heading) {
+            heading.innerText = isAutoPopup
+                ? `Selamat Datang di v${cachedAppVersion}! 🎉`
+                : 'Detail Fitur Lacasabooth ✨';
+        }
+        document.getElementById('featureGuideModal').style.display = 'flex';
+    }
+
+    function tutupModalDetailFitur() {
+        document.getElementById('featureGuideModal').style.display = 'none';
+        if (cachedAppVersion) {
+            localStorage.setItem('lacasa_seen_app_version', cachedAppVersion);
+        }
+    }
+
+    // Cek versi saat halaman dibuka: munculkan otomatis jika baru instal / baru update
+    async function cekDanTampilkanPopupVersiBaru() {
+        try {
+            const res = await fetch('/api/app-info?t=' + Date.now());
+            const data = await res.json();
+            if (data.success && data.version) {
+                cachedAppVersion = data.version;
+                cachedChangelog = Array.isArray(data.changelog) ? data.changelog : [];
+                renderIsiModalFitur();
+
+                const seenVersion = localStorage.getItem('lacasa_seen_app_version');
+                const isFirstOrUpdated = (!seenVersion || seenVersion !== cachedAppVersion);
+
+                if (isFirstOrUpdated) {
+                    // Tunggu layar login & splash selesai agar tidak tertutup overlay
+                    const tungguSiap = setInterval(() => {
+                        const loginEl = document.getElementById('saas-login-screen');
+                        const splashEl = document.getElementById('app-splash-screen');
+                        const loginHidden = !loginEl || loginEl.style.display === 'none';
+                        const splashHidden = !splashEl || splashEl.style.display === 'none';
+                        if (loginHidden && splashHidden) {
+                            clearInterval(tungguSiap);
+                            bukaModalDetailFitur('whatsnew', true);
+                        }
+                    }, 500);
+                }
+            }
+        } catch (e) {
+            console.warn("Gagal memuat info versi aplikasi:", e);
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', cekDanTampilkanPopupVersiBaru);
 </script>
 </body>
 </html>

@@ -1,5 +1,10 @@
 const chokidar = require('chokidar'); // <-- Tambahkan ini
 const { app: electronApp, BrowserWindow, ipcMain, session } = require('electron');
+const gotTheLock = electronApp.requestSingleInstanceLock();
+if (!gotTheLock) {
+    electronApp.exit(0);
+    process.exit(0);
+}
 const path = require('path');
 const koffi = require('koffi');
 const express = require('express');
@@ -99,13 +104,12 @@ const multer = require('multer');
 const { exec, spawn } = require('child_process');
 const baileys = require('@whiskeysockets/baileys');
 const makeWASocket = baileys.default || baileys.makeWASocket;
-const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } = baileys;
+const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = baileys;
 const pino = require('pino');
 const waQrGenerator = require('qrcode');
 const qrcode = require('qrcode-terminal');
 const os = require('os'); 
-const printQueue = [];
-let isPrinting = false; 
+
 
 // =======================================================
 // SETUP GLOBAL GOOGLE OAUTH CLIENT
@@ -133,10 +137,12 @@ function initGoogleAuth() {
 }
 initGoogleAuth(); 
 
-let uploadToDrive = null; 
+let uploadToDrive = null;
+let createDriveFolder = null;
 try {
-    const driveModule = require('./drive_service'); 
+    const driveModule = require('./drive_service');
     uploadToDrive = driveModule.uploadToDrive;
+    createDriveFolder = driveModule.createDriveFolder;
 } catch (e) {
     console.log("Info: Modul Google Drive belum tersedia.");
 }
@@ -331,17 +337,18 @@ async function nyalakanMesinWa() {
             console.warn("⚠️ [WA] Gagal cek versi WA terbaru, menggunakan versi bawaan.");
         }
 
-        waClient = makeWASocket({
-            version,
-            auth: state,
-            logger: pino({ level: 'silent' }),
-            browser: ['Lacasabooth', 'Chrome', '124.0.0'],
-            printQRInTerminal: false,
-            syncFullHistory: false,
-            markOnlineOnConnect: false,
-            connectTimeoutMs: 60000,
-            shouldIgnoreJid: (jid) => jid.endsWith('@g.us') || jid === 'status@broadcast' || jid.endsWith('@newsletter')
-        });
+    waClient = makeWASocket({
+    version,
+    auth: state,
+    logger: pino({ level: 'silent' }),
+    browser: Browsers.windows('Chrome'), // Identitas browser resmi agar tidak ditolak WA Business
+    printQRInTerminal: false,
+    syncFullHistory: false,
+    markOnlineOnConnect: false,
+    connectTimeoutMs: 60000,
+    defaultQueryTimeoutMs: 60000, // Mencegah timeout saat WA Business sinkronisasi label/profil
+    shouldIgnoreJid: (jid) => jid.endsWith('@g.us') || jid === 'status@broadcast' || jid.endsWith('@newsletter')
+});
 
         waClient.ev.on('creds.update', saveCreds);
 
@@ -400,10 +407,10 @@ async function nyalakanMesinWa() {
                         waBotStatus = 'ERROR';
                     }
                 } else {
-                    waUnknownRetryCount = 0;
-                    waBotStatus = isRestartRequired ? 'AUTHENTICATED' : 'STARTING';
-                    waReconnectTimer = setTimeout(() => nyalakanMesinWa(), 2500);
-                }
+    waUnknownRetryCount = 0;
+    waBotStatus = isRestartRequired ? 'AUTHENTICATED' : 'STARTING';
+    waReconnectTimer = setTimeout(() => nyalakanMesinWa(), isRestartRequired ? 500 : 2500);
+}
             }
         });
     } catch (err) {
@@ -457,49 +464,60 @@ waUnknownRetryCount = 0;
 // 3. 🔌 INISIALISASI MESIN CANON EDSDK & LIVE VIEW
 // =======================================================
 const sdkPath = path.join(__dirname, 'sdk', 'EDSDK.dll').replace('app.asar', 'app.asar.unpacked');
-const edsdk = koffi.load(sdkPath);
-koffi.alias('EdsError', 'uint32'); 
+koffi.alias('EdsError', 'uint32');
 const EdsBaseRef = koffi.pointer('EdsBaseRef', koffi.opaque());
 const EdsCapacity = koffi.struct('EdsCapacity', { numberOfFreeClusters: 'int32', bytesPerSector: 'int32', reset: 'int32' });
-
-const EdsInitializeSDK = edsdk.func('EdsError EdsInitializeSDK()');
-const EdsGetCameraList = edsdk.func('EdsError EdsGetCameraList(_Out_ EdsBaseRef* outCameraListRef)');
-const EdsGetChildCount = edsdk.func('EdsError EdsGetChildCount(EdsBaseRef inRef, _Out_ uint32* outCount)');
-const EdsGetChildAtIndex = edsdk.func('EdsError EdsGetChildAtIndex(EdsBaseRef inRef, int32 inIndex, _Out_ EdsBaseRef* outChildRef)');
-const EdsOpenSession = edsdk.func('EdsError EdsOpenSession(EdsBaseRef inCameraRef)');
-const EdsSendCommand = edsdk.func('EdsError EdsSendCommand(EdsBaseRef inCameraRef, uint32 inCommand, int32 inParam)');
-const EdsSetPropertyData = edsdk.func('EdsError EdsSetPropertyData(EdsBaseRef inRef, uint32 inPropertyID, int32 inParam, uint32 inPropertySize, void* inPropertyData)');
-const EdsGetPropertyData = edsdk.func('EdsError EdsGetPropertyData(EdsBaseRef inRef, uint32 inPropertyID, int32 inParam, uint32 inPropertySize, void* outPropertyData)');
-// [BARU] FUNGSI KHUSUS POINTER ANGKA (MENCEGAH ERROR 64)
-const EdsSetPropertyDataUInt32 = edsdk.func('EdsError EdsSetPropertyData(EdsBaseRef inRef, uint32 inPropertyID, int32 inParam, uint32 inPropertySize, uint32* inPropertyData)');
-const EdsGetPropertyDataUInt32 = edsdk.func('EdsError EdsGetPropertyData(EdsBaseRef inRef, uint32 inPropertyID, int32 inParam, uint32 inPropertySize, _Out_ uint32* outPropertyData)');
-const EdsSendStatusCommand = edsdk.func('EdsError EdsSendStatusCommand(EdsBaseRef inCameraRef, uint32 inStatusCommand, int32 inParam)');
-const EdsSetCapacity = edsdk.func('EdsError EdsSetCapacity(EdsBaseRef inCameraRef, EdsCapacity inCapacity)'); 
-const EdsCreateFileStream = edsdk.func('EdsError EdsCreateFileStream(const char* inFileName, int32 inCreateDisposition, int32 inDesiredAccess, _Out_ EdsBaseRef* outStream)');
-const EdsDownload = edsdk.func('EdsError EdsDownload(EdsBaseRef inDirItemRef, uint32 inReadSize, EdsBaseRef inStream)');
-const EdsDownloadComplete = edsdk.func('EdsError EdsDownloadComplete(EdsBaseRef inDirItemRef)');
-const EdsGetDirectoryItemInfo = edsdk.func('EdsError EdsGetDirectoryItemInfo(EdsBaseRef inDirItemRef, _Out_ void* outDirItemInfo)');
-const EdsRelease = edsdk.func('uint32 EdsRelease(EdsBaseRef inRef)');
-const EdsCreateMemoryStream = edsdk.func('EdsError EdsCreateMemoryStream(uint32 inBufferSize, _Out_ EdsBaseRef* outStream)');
-const EdsCreateEvfImageRef = edsdk.func('EdsError EdsCreateEvfImageRef(EdsBaseRef inStream, _Out_ EdsBaseRef* outEvfImageRef)');
-const EdsDownloadEvfImage = edsdk.func('EdsError EdsDownloadEvfImage(EdsBaseRef inCameraRef, EdsBaseRef inEvfImageRef)');
-const EdsGetPointer = edsdk.func('EdsError EdsGetPointer(EdsBaseRef inStream, _Out_ void** outPointer)');
-const EdsGetLength = edsdk.func('EdsError EdsGetLength(EdsBaseRef inStream, _Out_ uint32* outLength)');
 const EdsObjectEventHandler = koffi.proto('EdsError EdsObjectEventHandler(uint32 inEvent, EdsBaseRef inRef, void* inContext)');
-const EdsSetObjectEventHandler = edsdk.func('EdsError EdsSetObjectEventHandler(EdsBaseRef inCameraRef, uint32 inEvent, EdsObjectEventHandler* inObjectEventHandler, void* inContext)');
+
+let isEdsdkAvailable = false;
+let EdsInitializeSDK, EdsGetCameraList, EdsGetChildCount, EdsGetChildAtIndex, EdsOpenSession;
+let EdsSendCommand, EdsSetPropertyData, EdsGetPropertyData, EdsSetPropertyDataUInt32, EdsGetPropertyDataUInt32;
+let EdsSendStatusCommand, EdsSetCapacity, EdsCreateFileStream, EdsDownload, EdsDownloadComplete;
+let EdsGetDirectoryItemInfo, EdsRelease, EdsCreateMemoryStream, EdsCreateEvfImageRef, EdsDownloadEvfImage;
+let EdsGetPointer, EdsGetLength, EdsSetObjectEventHandler, EdsTerminateSDK, EdsCloseSession;
+
+try {
+    const edsdk = koffi.load(sdkPath);
+    EdsInitializeSDK = edsdk.func('EdsError EdsInitializeSDK()');
+    EdsGetCameraList = edsdk.func('EdsError EdsGetCameraList(_Out_ EdsBaseRef* outCameraListRef)');
+    EdsGetChildCount = edsdk.func('EdsError EdsGetChildCount(EdsBaseRef inRef, _Out_ uint32* outCount)');
+    EdsGetChildAtIndex = edsdk.func('EdsError EdsGetChildAtIndex(EdsBaseRef inRef, int32 inIndex, _Out_ EdsBaseRef* outChildRef)');
+    EdsOpenSession = edsdk.func('EdsError EdsOpenSession(EdsBaseRef inCameraRef)');
+    EdsSendCommand = edsdk.func('EdsError EdsSendCommand(EdsBaseRef inCameraRef, uint32 inCommand, int32 inParam)');
+    EdsSetPropertyData = edsdk.func('EdsError EdsSetPropertyData(EdsBaseRef inRef, uint32 inPropertyID, int32 inParam, uint32 inPropertySize, void* inPropertyData)');
+    EdsGetPropertyData = edsdk.func('EdsError EdsGetPropertyData(EdsBaseRef inRef, uint32 inPropertyID, int32 inParam, uint32 inPropertySize, void* outPropertyData)');
+    EdsSetPropertyDataUInt32 = edsdk.func('EdsError EdsSetPropertyData(EdsBaseRef inRef, uint32 inPropertyID, int32 inParam, uint32 inPropertySize, uint32* inPropertyData)');
+    EdsGetPropertyDataUInt32 = edsdk.func('EdsError EdsGetPropertyData(EdsBaseRef inRef, uint32 inPropertyID, int32 inParam, uint32 inPropertySize, _Out_ uint32* outPropertyData)');
+    EdsSendStatusCommand = edsdk.func('EdsError EdsSendStatusCommand(EdsBaseRef inCameraRef, uint32 inStatusCommand, int32 inParam)');
+    EdsSetCapacity = edsdk.func('EdsError EdsSetCapacity(EdsBaseRef inCameraRef, EdsCapacity inCapacity)');
+    EdsCreateFileStream = edsdk.func('EdsError EdsCreateFileStream(const char* inFileName, int32 inCreateDisposition, int32 inDesiredAccess, _Out_ EdsBaseRef* outStream)');
+    EdsDownload = edsdk.func('EdsError EdsDownload(EdsBaseRef inDirItemRef, uint32 inReadSize, EdsBaseRef inStream)');
+    EdsDownloadComplete = edsdk.func('EdsError EdsDownloadComplete(EdsBaseRef inDirItemRef)');
+    EdsGetDirectoryItemInfo = edsdk.func('EdsError EdsGetDirectoryItemInfo(EdsBaseRef inDirItemRef, _Out_ void* outDirItemInfo)');
+    EdsRelease = edsdk.func('uint32 EdsRelease(EdsBaseRef inRef)');
+    EdsCreateMemoryStream = edsdk.func('EdsError EdsCreateMemoryStream(uint32 inBufferSize, _Out_ EdsBaseRef* outStream)');
+    EdsCreateEvfImageRef = edsdk.func('EdsError EdsCreateEvfImageRef(EdsBaseRef inStream, _Out_ EdsBaseRef* outEvfImageRef)');
+    EdsDownloadEvfImage = edsdk.func('EdsError EdsDownloadEvfImage(EdsBaseRef inCameraRef, EdsBaseRef inEvfImageRef)');
+    EdsGetPointer = edsdk.func('EdsError EdsGetPointer(EdsBaseRef inStream, _Out_ void** outPointer)');
+    EdsGetLength = edsdk.func('EdsError EdsGetLength(EdsBaseRef inStream, _Out_ uint32* outLength)');
+    EdsSetObjectEventHandler = edsdk.func('EdsError EdsSetObjectEventHandler(EdsBaseRef inCameraRef, uint32 inEvent, EdsObjectEventHandler* inObjectEventHandler, void* inContext)');
+    EdsTerminateSDK = edsdk.func('EdsError EdsTerminateSDK()');
+    EdsCloseSession = edsdk.func('EdsError EdsCloseSession(EdsBaseRef inCameraRef)');
+    isEdsdkAvailable = true;
+} catch (sdkErr) {
+    console.warn("⚠️ [CANON EDSDK] Gagal memuat EDSDK.dll (Mode Webcam/Sony/Nikon tetap berjalan normal):", sdkErr.message);
+}
 
 const kEdsCameraCommand_TakePicture = 0x00000000;
 let activeCamera = null;
-let canonCameraRefs = [null, null]; // Menyimpan referensi Kamera Canon 1 (Index 0) & Kamera Canon 2 (Index 1)
-let currentActiveCameraSlot = 1;    // 1 = Kamera Utama, 2 = Kamera Kedua
+let canonCameraRefs = [null, null];
+let currentActiveCameraSlot = 1;
 let latestLvBuffer = null;
 let lvInterval = null;
 let isEdsdkInitialized = false;
 
-const EdsTerminateSDK = edsdk.func('EdsError EdsTerminateSDK()');
-const EdsCloseSession = edsdk.func('EdsError EdsCloseSession(EdsBaseRef inCameraRef)');
-
 function hubungkanKamera(forceReinit = false, targetSlot = null) {
+    if (!isEdsdkAvailable) return false;
     console.log("🔌 Mencari kamera Canon via USB...");
     try {
         if (forceReinit && isEdsdkInitialized && !activeCamera) {
@@ -692,18 +710,13 @@ electronApp.whenReady().then(() => {
 // =======================================================
 
 // 1. Mencegah aplikasi dibuka 2 kali secara bersamaan (Mencegah Port 3000 Error)
-const gotTheLock = electronApp.requestSingleInstanceLock();
-if (!gotTheLock) {
-    electronApp.quit();
-} else {
-    electronApp.on('second-instance', () => {
-        const windows = BrowserWindow.getAllWindows();
-        if (windows.length) {
-            if (windows[0].isMinimized()) windows[0].restore();
-            windows[0].focus();
-        }
-    });
-}
+electronApp.on('second-instance', () => {
+    const windows = BrowserWindow.getAllWindows();
+    if (windows.length) {
+        if (windows[0].isMinimized()) windows[0].restore();
+        windows[0].focus();
+    }
+});
 
 // 2. Tangkap error jika gagal mengunduh (Ini yang menyebabkan stuck 0% sebelumnya)
 autoUpdater.on('error', (err) => {
@@ -769,7 +782,18 @@ const matikanSistem = async () => {
 
 ipcMain.on('tutup-aplikasi', matikanSistem);
 ipcMain.on('app-quit', matikanSistem);
+ipcMain.handle('toggle-fullscreen', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win) return false;
+    const nextState = !win.isFullScreen();
+    win.setFullScreen(nextState);
+    return nextState;
+});
 
+ipcMain.handle('get-fullscreen-state', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    return win ? win.isFullScreen() : false;
+});
 // Tangani tombol 'X' bawaan Windows agar tetap melewati proses ini
 electronApp.on('window-all-closed', () => { 
     if (process.platform !== 'darwin') matikanSistem();
@@ -1112,6 +1136,7 @@ expressApp.post('/api/settings', (req, res) => {
      } else {
          pastikanDccDaemonAktif();
      }
+     cekKetidaksesuaianKamera();
         res.json({ success: true, message: "Pengaturan berhasil disimpan dengan aman!" });
     } catch (err) { 
         console.error("Gagal simpan setting:", err);
@@ -1263,19 +1288,44 @@ expressApp.post('/api/disconnect-drive', (req, res) => {
         return res.status(500).json({ success: false, message: 'Gagal menghapus token di server.' });
     }
 });
+expressApp.post('/api/drive/create-folder', async (req, res) => {
+    try {
+        if (typeof createDriveFolder !== 'function') {
+            return res.status(500).json({ success: false, message: "Modul Google Drive belum siap." });
+        }
+        const { folderName, mode } = req.body;
+        const namaFinal = (folderName || '').trim() || (mode === 'single_mixed' ? 'Lacasabooth_Campur' : 'Lacasabooth_Hasil_Foto');
+        const result = await createDriveFolder(namaFinal);
+
+        // Langsung simpan ID folder ke settings.json
+        const dbSet = safeReadJson(settingsPath, {});
+        if (!dbSet.global) dbSet.global = {};
+        if (mode === 'single_mixed') {
+            dbSet.global.driveMixedFolderId = result.id;
+        } else {
+            dbSet.global.driveParentFolderId = result.id;
+        }
+        atomicWriteJson(settingsPath, dbSet);
+
+        res.json({ success: true, folderId: result.id, folderName: result.name, link: result.link });
+    } catch (err) {
+        console.error("❌ [DRIVE CREATE FOLDER]:", err.message);
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
 
 // Variabel penampung token KEDUANYA (ID dan Access)
 let tempSaaSTokens = null; 
 
 expressApp.get('/api/auth-google', (req, res) => {
     try {
-        if (!oauth2Client) return res.send('File oauth_credentials.json belum dikonfigurasi. Silakan upload melalui Dashboard.');
+        if (!oauth2Client) return res.status(400).json({ success: false, message: 'File oauth_credentials.json belum dikonfigurasi.' });
 
         tempSaaSTokens = null; // Reset token setiap kali mulai login
 
         const authUrl = oauth2Client.generateAuthUrl({
             access_type: 'offline',
-            scope: ['openid', 'profile', 'email', 'https://www.googleapis.com/auth/drive'],
+            scope: ['openid', 'profile', 'email', 'https://www.googleapis.com/auth/drive.file'],
             prompt: 'consent select_account' 
         });
         
@@ -1296,6 +1346,19 @@ expressApp.get('/api/auth-google-callback', async (req, res) => {
         oauth2Client.setCredentials(tokens);
         
         fs.writeFileSync(TOKEN_PATH, JSON.stringify(tokens));
+        // Jika PC klien baru belum memiliki ID Folder G-Drive, buatkan otomatis agar langsung siap pakai!
+try {
+    const dbSet = safeReadJson(settingsPath, {});
+    if (!dbSet.global) dbSet.global = {};
+    if (!dbSet.global.driveParentFolderId && typeof createDriveFolder === 'function') {
+        const autoFolder = await createDriveFolder('Lacasabooth_Hasil_Foto');
+        dbSet.global.driveParentFolderId = autoFolder.id;
+        atomicWriteJson(settingsPath, dbSet);
+        console.log(`📁 [G-DRIVE] Folder otomatis dibuat: ${autoFolder.name} (${autoFolder.id})`);
+    }
+} catch (autoErr) {
+    console.warn("⚠️ Gagal membuat folder otomatis saat login:", autoErr.message);
+}
         console.log("🟢 Token G-Drive berhasil disimpan!");
         
         // Simpan KEDUA token agar bisa dipakai Firebase tanpa error
@@ -1336,7 +1399,7 @@ expressApp.get('/api/frames', (req, res) => {
         let db = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
         
         // [PERBAIKAN] Otomatis tambahkan array kosong jika format baru (seperti "8" atau "news") belum ada di file database lama
-        const formatStandar = ["1", "2", "4", "6", "8", "news-1", "news-2", "news-3", "news-4"];
+        const formatStandar = ["1", "2", "3", "4", "6", "8", "news-1", "news-2", "news-3", "news-4"];
         formatStandar.forEach(fmt => {
             if (!db[fmt]) db[fmt] = [];
         });
@@ -1902,7 +1965,7 @@ watcher.on('add', (filePath) => {
             const finalTmpPath = finalFilePath + '.tmp';
             fs.copyFileSync(filePath, finalTmpPath);
             fs.renameSync(finalTmpPath, finalFilePath);
-            fs.unlinkSync(filePath);
+           try { fs.unlinkSync(filePath); } catch (_) {}
             
             console.log(`📸 [HOT FOLDER] Shutter Fisik Ditekan! Foto masuk: ${newFileName}`);
             
@@ -1948,8 +2011,9 @@ const callbackPenarikFoto = koffi.register((inEvent, inRef, inContext) => {
         if (statusStream !== 0) return 0;
 
         EdsDownload(inRef, fileSize, stream[0]);
-        EdsDownloadComplete(inRef);
-        EdsRelease(stream[0]); 
+EdsDownloadComplete(inRef);
+EdsRelease(stream[0]);
+EdsRelease(inRef);
 
         console.log(`📥 MENGUNDUH DARI KAMERA: ${newFileName} (Menuju sesi: ${activeSessionId})`);
         
@@ -2235,8 +2299,8 @@ expressApp.post('/api/generate-ai', async (req, res) => {
             try {
                 const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
                 const isOnlineMode = settings.global?.cloudStorage !== false;
-                const parentFolderId = settings.global?.driveParentFolderId || "1scPtcs7JaGmnF4TYfpUL2DIcN_7iU9DB";
-                if (isOnlineMode && typeof uploadToDrive === 'function') {
+               const parentFolderId = (settings.global?.driveParentFolderId || "").trim();
+if (isOnlineMode && typeof uploadToDrive === 'function' && parentFolderId) {
                     const uploadedUrl = await uploadToDrive(outputPath, `AIBooth_${sessionId}`, parentFolderId);
                     if (uploadedUrl) io.emit('ai-drive-ready', { sessionId, url: uploadedUrl });
                 }
@@ -2460,7 +2524,7 @@ const lockedSessionId = req.body.sessionId || activeSessionId;
 
         let isOnlineMode = true; 
         let driveFolderMode = "per_session"; // 'per_session' atau 'single_mixed'
-        let parentFolderId = "1scPtcs7JaGmnF4TYfpUL2DIcN_7iU9DB"; 
+        let parentFolderId = "";
         let mixedFolderId = "";
         let isLivePhotoOn = false;
         let isPhotoGifOn = false;
@@ -2520,25 +2584,24 @@ const lockedSessionId = req.body.sessionId || activeSessionId;
             const namaPhotoGif = `slideshow_${lockedSessionId}.gif`;
 
             const uploadFileWithCleanName = async (sourceFilePath, cleanNamePerSession, cleanNameMixed) => {
-                if (!fs.existsSync(sourceFilePath)) return null;
-                const finalUploadName = isMixedMode ? cleanNameMixed : cleanNamePerSession;
-                const tempNamedPath = path.join(tempDir, `${lockedSessionId}_${finalUploadName}`);
-                try {
-                    fs.copyFileSync(sourceFilePath, tempNamedPath);
-                    const folderArg = isMixedMode ? null : driveFolderName;
-                    // Rename di dalam uploadToDrive menggunakan nama bersih
-                    const finalTempClean = path.join(tempDir, finalUploadName);
-                    try { fs.copyFileSync(tempNamedPath, finalTempClean); } catch (_) {}
-                    const link = await uploadToDrive(fs.existsSync(finalTempClean) ? finalTempClean : tempNamedPath, folderArg, targetRootFolderId);
-                    if (fs.existsSync(tempNamedPath)) try { fs.unlinkSync(tempNamedPath); } catch (_) {}
-                    if (fs.existsSync(finalTempClean)) try { fs.unlinkSync(finalTempClean); } catch (_) {}
-                    return link;
-                } catch (e) {
-                    console.error("❌ [UPLOAD TASK ERROR]:", e.message);
-                    if (fs.existsSync(tempNamedPath)) try { fs.unlinkSync(tempNamedPath); } catch (_) {}
-                    return null;
-                }
-            };
+    if (!fs.existsSync(sourceFilePath) || !targetRootFolderId) return null;
+    const finalUploadName = isMixedMode ? cleanNameMixed : cleanNamePerSession;
+    const sessionTempDir = path.join(tempDir, `up_${lockedSessionId}`);
+    if (!fs.existsSync(sessionTempDir)) fs.mkdirSync(sessionTempDir, { recursive: true });
+    const finalTempClean = path.join(sessionTempDir, finalUploadName);
+
+    try {
+        fs.copyFileSync(sourceFilePath, finalTempClean);
+        const folderArg = isMixedMode ? null : driveFolderName;
+        const link = await uploadToDrive(finalTempClean, folderArg, targetRootFolderId);
+        return link;
+    } catch (e) {
+        console.error("❌ [UPLOAD TASK ERROR]:", e.message);
+        return null;
+    } finally {
+        if (fs.existsSync(finalTempClean)) try { fs.unlinkSync(finalTempClean); } catch (_) {}
+    }
+};
 
             // ---> TUGAS A: UPLOAD FOTO CETAK UTAMA & BUAT QR CODE
             const driveTask = (async () => {
@@ -2695,7 +2758,7 @@ const mirrorFilter = (isMirrored && !isWebcamFrames && !isFallback) ? 'hflip,' :
             // ---> TUGAS D: UPLOAD FILE PENDUKUNG KE G-DRIVE DENGAN NAMA RAPI & TERURUT
             await Promise.all([driveTask, gifTask, photoGifTask]);
             
-            if (isOnlineMode && typeof uploadToDrive === 'function') {
+            if (isOnlineMode && typeof uploadToDrive === 'function' && targetRootFolderId) {
                 if (isLivePhotoOn && pathGif && fs.existsSync(pathGif)) {
                     await uploadFileWithCleanName(
                         pathGif,
@@ -2725,6 +2788,7 @@ const mirrorFilter = (isMirrored && !isWebcamFrames && !isFallback) ? 'hflip,' :
              } else {
                  console.log("⏭️ [G-DRIVE] Upload foto mentah dinonaktifkan (Hanya hasil template, Live Photo & GIF yang dikirim).");
              }
+             try { fs.rmSync(path.join(tempDir, `up_${lockedSessionId}`), { recursive: true, force: true }); } catch (_) {}
             }
         })();
         
@@ -2750,9 +2814,65 @@ expressApp.get('/api/get-printers', (req, res) => {
     });
 });
 
-// -------------------------------------------------------
-// [BARU] API UNTUK MEMBUAT DUPLIKAT PROFIL PRINTER
-// -------------------------------------------------------
+// =======================================================
+// 🖨️ HELPER AUTO-GENERATE KONFIGURASI IRFANVIEW (TERPISAH PER SLOT PRINTER)
+// =======================================================
+function ensureIrfanConfig(size = '4R', slot = 1, forceReset = false) {
+    const suffix = (slot === 2) ? '_2' : '';
+    const folderConfig = (size === 'A4')
+        ? path.join(userDataPath, `irfan_config_A4${suffix}`)
+        : path.join(userDataPath, `irfan_config_4R${suffix}`);
+
+    if (!fs.existsSync(folderConfig)) {
+        fs.mkdirSync(folderConfig, { recursive: true });
+    }
+
+    const iniPath = path.join(folderConfig, 'i_view64.ini');
+    if (forceReset || !fs.existsSync(iniPath)) {
+        const defaultIni = [
+            '[Print]',
+            'Option=1',
+            'AspectRatio=1',
+            'Left=0.00',
+            'Top=0.00',
+            'Centered=1',
+            'CenteredY=1',
+            'AutoRotate=1',
+            'Head=0',
+            'Foot=0',
+            'Unit=1',
+            ''
+        ].join('\r\n');
+        fs.writeFileSync(iniPath, defaultIni, 'utf8');
+        console.log(`✅ [PRINTER] Konfigurasi IrfanView (${size} Slot ${slot}) dibuat: ${iniPath}`);
+    }
+    return folderConfig;
+}
+// =======================================================
+// 🎛️ 1-KLIK BUKA PRINTING PREFERENCES WINDOWS (TANPA PERLU BUKA SETTINGS)
+// =======================================================
+expressApp.post('/api/printer-preferences', (req, res) => {
+    const { printerName } = req.body;
+    if (!printerName || !printerName.trim()) {
+        return res.status(400).json({ success: false, message: 'Pilih nama printer terlebih dahulu!' });
+    }
+    try {
+        // Menggunakan spawn agar aman untuk nama printer berspasi / tanda kurung di semua Windows 10/11
+        const child = spawn('rundll32.exe', ['printui.dll,PrintUIEntry', '/e', '/n', printerName.trim()], {
+            detached: true,
+            stdio: 'ignore'
+        });
+        child.unref();
+        res.json({ success: true, message: `Jendela pengaturan kertas untuk "${printerName}" telah dibuka.` });
+    } catch (err) {
+        console.error('[PRINTER PREF ERROR]:', err.message);
+        res.status(500).json({ success: false, message: 'Gagal membuka Printing Preferences.' });
+    }
+});
+
+// =======================================================
+// ➕ DUPLIKASI PROFIL PRINTER OTOMATIS (AUTO-ELEVATE UAC JIKA BUKAN ADMIN)
+// =======================================================
 expressApp.post('/api/duplicate-printer', (req, res) => {
     const { originalPrinterName, newPrinterName } = req.body;
 
@@ -2760,94 +2880,129 @@ expressApp.post('/api/duplicate-printer', (req, res) => {
         return res.status(400).json({ success: false, message: 'Nama printer asal dan nama baru wajib diisi.' });
     }
 
-    // [PERBAIKAN]: Tambahkan $ErrorActionPreference = 'Stop' agar jika gagal, PS langsung melempar error keras
-    const psScript = `
-        $ErrorActionPreference = 'Stop';
-        $printer = Get-Printer -Name "${originalPrinterName}";
-        Add-Printer -Name "${newPrinterName}" -DriverName $printer.DriverName -PortName $printer.PortName;
-    `;
+    const safeOrig = originalPrinterName.replace(/'/g, "''");
+    const safeNew = newPrinterName.replace(/'/g, "''");
 
-    exec(`powershell.exe -Command "${psScript}"`, (error, stdout, stderr) => {
-        // [PERBAIKAN]: Cek apakah ada error dari sistem ATAU ada tulisan merah di terminal (stderr)
-        if (error || stderr) {
-            const errMsg = (error ? error.message : stderr).toLowerCase();
-            console.error('[PRINTER ERROR]', errMsg);
-            
-            // Deteksi penolakan akses (Bahasa Inggris & Indonesia)
-            if (errMsg.includes('access is denied') || errMsg.includes('access denied') || errMsg.includes('akses ditolak')) {
-                return res.status(500).json({ 
-                    success: false, 
-                    needsAdmin: true, 
-                    message: 'Akses ditolak! Aplikasi belum dijalankan sebagai Administrator.' 
-                });
-            }
-            
-            // Error lain (misal: printernya sudah ada)
-            return res.status(500).json({ 
-                success: false, 
-                message: 'Gagal menduplikasi printer. Pastikan printer asal benar atau printer baru belum ada.' 
-            });
+    // Cek dulu apakah profil dengan nama tersebut sudah ada
+    const checkCmd = `powershell -NoProfile -Command "if (Get-Printer -Name '${safeNew}' -ErrorAction SilentlyContinue) { Write-Output 'EXISTS' }"`;
+    exec(checkCmd, (chkErr, chkOut) => {
+        if ((chkOut || '').trim() === 'EXISTS') {
+            return res.json({ success: true, alreadyExists: true, printerName: newPrinterName, message: `Profil "${newPrinterName}" sudah tersedia dan langsung dipilih!` });
         }
-        
-        // Jika benar-benar sukses dan tidak ada error
-        res.json({ success: true, message: `Profil printer baru "${newPrinterName}" berhasil dibuat!` });
+
+        // Tulis skrip sementara di tempDir agar aman dari masalah escaping tanda kutip & bisa di-elevate (RunAs)
+        const psFile = path.join(tempDir, `dup_printer_${Date.now()}.ps1`);
+        const psContent = [
+            `$ErrorActionPreference = 'Stop'`,
+            `$p = Get-Printer -Name '${safeOrig}'`,
+            `Add-Printer -Name '${safeNew}' -DriverName $p.DriverName -PortName $p.PortName`
+        ].join('\r\n');
+        fs.writeFileSync(psFile, psContent, 'utf8');
+
+        const bersihkanFile = () => { try { if (fs.existsSync(psFile)) fs.unlinkSync(psFile); } catch (_) {} };
+
+        // Percobaan 1: Jalankan langsung (berhasil jika sudah Run as Admin)
+        exec(`powershell -NoProfile -ExecutionPolicy Bypass -File "${psFile}"`, (err1) => {
+            if (!err1) {
+                bersihkanFile();
+                return res.json({ success: true, printerName: newPrinterName, message: `Profil "${newPrinterName}" berhasil dibuat!` });
+            }
+
+            // Percobaan 2: Jika ditolak karena bukan Admin, otomatis minta popup UAC (Yes/No) Windows!
+            const elevateCmd = `powershell -NoProfile -Command "Start-Process powershell -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File \\"${psFile}\\"' -Verb RunAs -Wait"`;
+            exec(elevateCmd, () => {
+                // Verifikasi akhir apakah printer baru benar-benar sudah terdaftar di Windows
+                exec(checkCmd, (vErr, vOut) => {
+                    bersihkanFile();
+                    if ((vOut || '').trim() === 'EXISTS') {
+                        return res.json({ success: true, printerName: newPrinterName, message: `Profil "${newPrinterName}" berhasil dibuat!` });
+                    }
+                    return res.status(500).json({
+                        success: false,
+                        message: 'Pembuatan profil dibatalkan atau ditolak oleh Windows. Klik "Yes" pada jendela izin Administrator saat diminta.'
+                    });
+                });
+            });
+        });
     });
 });
 
-function processPrintQueue() {
-    if (isPrinting || printQueue.length === 0) return;
-    isPrinting = true;
-    const task = printQueue.shift(); 
-    console.log(`🖨️ [PRINTER] Mencetak ke: "${task.printerName}" (${ path.basename(task.fileName) })`);
-    exec(task.command, (error) => {
-        if (error) console.error("[PRINTER ERROR]:", error.message);
-        setTimeout(() => { isPrinting = false; processPrintQueue(); }, 3500); 
+// =======================================================
+// ⚡ PENGIRIMAN LANGSUNG KE WINDOWS PRINT SPOOLER (TANPA TUNGGU)
+// =======================================================
+let memLastPrinter4R = null;
+let memLastPrinterA4 = null;
+
+function kirimLangsungKeSpooler(printerName, fileName, command) {
+    console.log(`🖨️ [PRINTER INSTAN] Mengirim ke "${printerName}" (${path.basename(fileName)})`);
+    exec(command, { windowsHide: true }, (error, stdout, stderr) => {
+        if (error) {
+            console.error(`❌ [PRINTER ERROR - ${printerName}]:`, stderr || error.message);
+        }
     });
 }
 
 expressApp.post('/api/print', (req, res) => {
-    let namaFileMentah = req.body.fileName || req.body.filename; 
-    const { mode, size, action } = req.body; 
+    let namaFileMentah = req.body.fileName || req.body.filename;
+    const { mode, size, action } = req.body;
     if (!namaFileMentah) return res.status(400).json({ success: false });
 
     let relativePath = namaFileMentah;
     if (relativePath.startsWith('/uploads/')) relativePath = relativePath.replace('/uploads/', '');
     else if (relativePath.startsWith('\\uploads\\')) relativePath = relativePath.replace('\\uploads\\', '');
-    
+
     const targetPath = path.join(uploadDir, relativePath);
+    if (!fs.existsSync(targetPath)) {
+    return res.status(404).json({ success: false, message: "File foto tidak ditemukan di disk!" });
+}
     let settings = safeReadJson(settingsPath, {});
     if (!settings.global) settings.global = {};
 
     const irfanViewPath = path.join(__dirname, 'IrfanView', 'i_view64.exe').replace('app.asar', 'app.asar.unpacked');
+    const isA4 = (size === 'A4' || mode === 'newspaper');
     let printerTarget = "";
-    let folderConfig = path.join(userDataPath, 'irfan_config_4R');
+    let slotDipakai = 1;
 
-    if (size === 'A4' || mode === 'newspaper') { 
-        printerTarget = settings.global.printerA4 || ""; 
-        folderConfig = path.join(userDataPath, 'irfan_config_A4');
-    } else {
-        // =========================================================================
-        // 🔀 LOGIKA DUAL PRINTER LOAD BALANCING (BERGANTIAN 1 -> 2 -> 1 LINTAS SESI)
-        // =========================================================================
-        const p1 = (settings.global.printer4R || "").trim();
-        const p2 = (settings.global.printer4R_2 || "").trim();
-        const isDualActive = settings.global.dualPrinterEnabled === true && p1 !== "" && p2 !== "";
+    if (isA4) {
+        const p1 = (settings.global.printerA4 || "").trim();
+        const p2 = (settings.global.printerA4_2 || "").trim();
+        const dualFlag = (settings.global.dualPrinterA4Enabled === true || settings.global.dualPrinterA4Enabled === "true");
+        const isDualA4 = dualFlag && p1 !== "" && p2 !== "";
 
-        if (isDualActive) {
-            // Baca history printer mana yang terakhir mendapat tugas (1 atau 2)
-            let lastIdx = settings.global.lastUsedPrinterIndex || 2;
-            let nextIdx = (lastIdx === 1) ? 2 : 1;
-
+        if (isDualA4) {
+            const lastIdx = memLastPrinterA4 || settings.global.lastUsedPrinterA4Index || 2;
+            const nextIdx = (lastIdx === 1) ? 2 : 1;
+            memLastPrinterA4 = nextIdx;
+            slotDipakai = nextIdx;
             printerTarget = (nextIdx === 1) ? p1 : p2;
 
-            // Simpan kembali history terbaru ke settings.json agar diingat sampai sesi berikutnya!
+            settings.global.lastUsedPrinterA4Index = nextIdx;
+            atomicWriteJson(settingsPath, settings);
+        } else {
+            printerTarget = p1;
+            slotDipakai = 1;
+        }
+        console.log(`🖨️ [PRINT A4] Dual=${isDualA4 ? 'ON' : 'OFF'} | P1="${p1}" | P2="${p2}" -> Slot ${slotDipakai} ("${printerTarget}")`);
+    } else {
+        const p1 = (settings.global.printer4R || "").trim();
+        const p2 = (settings.global.printer4R_2 || "").trim();
+        const dualFlag = (settings.global.dualPrinterEnabled === true || settings.global.dualPrinterEnabled === "true");
+        const isDual4R = dualFlag && p1 !== "" && p2 !== "";
+
+        if (isDual4R) {
+            const lastIdx = memLastPrinter4R || settings.global.lastUsedPrinterIndex || 2;
+            const nextIdx = (lastIdx === 1) ? 2 : 1;
+            memLastPrinter4R = nextIdx;
+            slotDipakai = nextIdx;
+            printerTarget = (nextIdx === 1) ? p1 : p2;
+
             settings.global.lastUsedPrinterIndex = nextIdx;
             atomicWriteJson(settingsPath, settings);
-            console.log(`🔀 [DUAL PRINTER] Giliran Printer ${nextIdx} (${printerTarget})`);
         } else {
-            // Jika fitur Dual Printer OFF (atau Printer 2 belum dipilih), gunakan Printer 1 biasa
             printerTarget = p1;
+            slotDipakai = 1;
         }
+        console.log(`🖨️ [PRINT 4R] Dual=${isDual4R ? 'ON' : 'OFF'} | P1="${p1}" | P2="${p2}" -> Slot ${slotDipakai} ("${printerTarget}")`);
     }
 
     if (!printerTarget && action !== 'open') {
@@ -2855,46 +3010,83 @@ expressApp.post('/api/print', (req, res) => {
         return res.status(400).json({ success: false, message: "Printer belum disetel di Dashboard!" });
     }
 
-    if (!fs.existsSync(folderConfig)) fs.mkdirSync(folderConfig, { recursive: true });
-
-    let perintahPrint = action === 'open' 
+    const folderConfig = ensureIrfanConfig(isA4 ? 'A4' : '4R', slotDipakai);
+    const perintahPrint = (action === 'open')
         ? `"${irfanViewPath}" "${targetPath}" /ini="${folderConfig}"`
         : `"${irfanViewPath}" "${targetPath}" /ini="${folderConfig}" /print="${printerTarget}"`;
 
-    printQueue.push({ fileName: namaFileMentah, command: perintahPrint, printerName: printerTarget });
-    processPrintQueue();
-    res.json({ success: true, assignedPrinter: printerTarget });
+    kirimLangsungKeSpooler(printerTarget, namaFileMentah, perintahPrint);
+    res.json({ success: true, assignedPrinter: printerTarget, slot: slotDipakai });
 });
+// =======================================================
+// 🧪 TES CETAK 1-KLIK (GENERATE GAMBAR KALIBRASI OTOMATIS)
+// =======================================================
+expressApp.post('/api/test-print', async (req, res) => {
+    try {
+        const { printerName, size } = req.body;
+        if (!printerName || !printerName.trim()) {
+            return res.status(400).json({ success: false, message: 'Pilih nama printer terlebih dahulu!' });
+        }
+
+        const isA4 = (size === 'A4');
+        const w = isA4 ? 1240 : 1200;
+        const h = isA4 ? 1754 : 1800;
+        const waktu = new Date().toLocaleString('id-ID');
+        const safePrinterLabel = printerName.replace(/[<>&'"]/g, '');
+
+        // Buat gambar kalibrasi langsung di tempDir (tetap jalan meski PC klien belum punya foto/template!)
+        const svgTest = `
+            <svg width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg">
+                <rect width="100%" height="100%" fill="#ffffff"/>
+                <rect x="24" y="24" width="${w - 48}" height="${h - 48}" fill="none" stroke="#db7093" stroke-width="10" stroke-dasharray="24,14"/>
+                <rect x="60" y="60" width="${w - 120}" height="${h - 120}" fill="#fdf8f9" stroke="#1e293b" stroke-width="4" rx="28"/>
+                <text x="50%" y="36%" text-anchor="middle" font-family="Arial, sans-serif" font-size="68" font-weight="bold" fill="#1e293b">LACASABOOTH</text>
+                <text x="50%" y="44%" text-anchor="middle" font-family="Arial, sans-serif" font-size="46" font-weight="bold" fill="#db7093">TEST PRINT ${isA4 ? 'A4 (NEWSPAPER)' : '4R (COLLAGE)'}</text>
+                <text x="50%" y="54%" text-anchor="middle" font-family="Arial, sans-serif" font-size="32" fill="#334155">Printer: ${safePrinterLabel}</text>
+                <text x="50%" y="60%" text-anchor="middle" font-family="Arial, sans-serif" font-size="28" fill="#64748b">${waktu}</text>
+                <text x="50%" y="72%" text-anchor="middle" font-family="Arial, sans-serif" font-size="26" fill="#0f766e">Jika garis putus-putus pink terlihat rapi di semua sisi,</text>
+                <text x="50%" y="76%" text-anchor="middle" font-family="Arial, sans-serif" font-size="26" fill="#0f766e">berarti ukuran kertas &amp; borderless sudah 100% PAS!</text>
+            </svg>
+        `;
+
+        const testImgPath = path.join(tempDir, `test_print_${isA4 ? 'A4' : '4R'}.jpg`);
+        await sharp(Buffer.from(svgTest)).jpeg({ quality: 92 }).toFile(testImgPath);
+
+        const folderConfig = ensureIrfanConfig(isA4 ? 'A4' : '4R');
+        const irfanViewPath = path.join(__dirname, 'IrfanView', 'i_view64.exe').replace('app.asar', 'app.asar.unpacked');
+        const perintahPrint = `"${irfanViewPath}" "${testImgPath}" /ini="${folderConfig}" /print="${printerName.trim()}"`;
+
+       kirimLangsungKeSpooler(printerName.trim(), path.basename(testImgPath), perintahPrint);
+
+        res.json({ success: true, message: `✅ Halaman Tes Cetak (${isA4 ? 'A4' : '4R'}) dikirim ke "${printerName}"!` });
+    } catch (err) {
+        console.error('[TEST PRINT ERROR]:', err.message);
+        res.status(500).json({ success: false, message: 'Gagal membuat halaman tes cetak: ' + err.message });
+    }
+});
+
+// Endpoint opsional jika suatu saat ingin reset/buka manual IrfanView
 expressApp.post('/api/setup-printer', (req, res) => {
     const { size } = req.body;
-    
-    // 1. Simpan folder config margin di AppData (userDataPath), BUKAN di __dirname
-    let folderConfig = size === 'A4' 
-        ? path.join(userDataPath, 'irfan_config_A4') 
-        : path.join(userDataPath, 'irfan_config_4R');
-    
-    if (!fs.existsSync(folderConfig)) fs.mkdirSync(folderConfig, { recursive: true });
-
-    // 2. Perbaiki Path exe IrfanView agar bisa berjalan saat sudah di-build (.unpacked)
+    const isA4 = (size === 'A4');
+    const folderConfig = ensureIrfanConfig(isA4 ? 'A4' : '4R');
     const irfanPath = path.join(__dirname, 'IrfanView', 'i_view64.exe').replace('app.asar', 'app.asar.unpacked');
 
-    // 3. Gunakan sembarang template dari folder AppData Klien sebagai gambar pancingan
     let dummyImage = "";
     if (fs.existsSync(frameDir)) {
         const files = fs.readdirSync(frameDir).filter(f => f.endsWith('.png') || f.endsWith('.jpg'));
         if (files.length > 0) dummyImage = path.join(frameDir, files[0]);
     }
 
-    // Jika gambar dummy tidak ada, IrfanView tetap dibuka dengan layar kosong
-    const perintah = dummyImage 
+    const perintah = dummyImage
         ? `"${irfanPath}" "${dummyImage}" /ini="${folderConfig}"`
         : `"${irfanPath}" /ini="${folderConfig}"`;
-    
+
     exec(perintah, (error) => {
         if (error) console.error("Gagal membuka Setup Printer:", error.message);
     });
-    
-    res.json({ success: true, message: "Jendela IrfanView terbuka di layar klien." });
+
+    res.json({ success: true, message: "Jendela IrfanView terbuka di layar." });
 });
 
 expressApp.get('/api/gallery', (req, res) => {
@@ -3064,6 +3256,88 @@ function cekKameraUsbUniversal(engineTarget = 'canon') {
     });
 }
 // =======================================================
+// 🚨 DETEKTOR KETIDAKSESUAIAN KAMERA EKSTERNAL (REAL-TIME)
+// =======================================================
+let latestCameraMismatch = { mismatch: false };
+let isMismatchScanBusy = false;
+
+function deteksiKameraEksternalUsb() {
+    return new Promise((resolve) => {
+        // Jika EDSDK Canon sudah terhubung aktif, langsung kenali sebagai Canon
+        if (typeof activeCamera !== 'undefined' && activeCamera !== null) {
+            return resolve({ detected: true, brand: 'canon', model: 'Canon EOS (USB)' });
+        }
+
+        const psCheck = `Get-PnpDevice -PresentOnly | Where-Object { $_.Class -match 'Image|Camera|WPD|USB' -and $_.FriendlyName -match 'Canon|EOS|Sony|ILCE|DSC-|ZV-|Fuji|X-T|X-S|X-A|X-H|X-E|Nikon|Lumix|Panasonic' } | Select-Object -ExpandProperty FriendlyName`;
+        exec(`powershell -NoProfile -Command "${psCheck}"`, { timeout: 5000 }, (err, stdout) => {
+            if (err || !stdout || !stdout.trim()) {
+                return resolve({ detected: false, brand: null, model: '' });
+            }
+            const lines = stdout.split('\n').map(s => s.trim()).filter(Boolean);
+            const model = lines[0];
+            const low = model.toLowerCase();
+
+            let brand = null;
+            if (/canon|eos/i.test(low)) brand = 'canon';
+            else if (/sony|ilce|dsc-|zv-/i.test(low)) brand = 'sony';
+            else if (/nikon/i.test(low)) brand = 'nikon';
+            else if (/fuji|x-t|x-s|x-a|x-h|x-e/i.test(low)) brand = 'fujifilm';
+            else if (/lumix|panasonic/i.test(low)) brand = 'lumix';
+
+            resolve({ detected: Boolean(brand), brand, model });
+        });
+    });
+}
+
+async function cekKetidaksesuaianKamera() {
+    // Jangan ganggu USB jika Live View Canon atau shutter Sony/Nikon sedang berjalan
+    if (isMismatchScanBusy || lvInterval !== null || (typeof isDccBusy !== 'undefined' && isDccBusy)) {
+        return latestCameraMismatch;
+    }
+    isMismatchScanBusy = true;
+    try {
+        const cfg = safeReadJson(settingsPath, {});
+        const g = cfg.global || {};
+        const eng1 = (g.cameraEngine || 'canon').toLowerCase();
+        const eng2 = (g.cameraEngine2 || '').toLowerCase();
+        const isDual = g.dualCameraEnabled === true;
+
+        const det = await deteksiKameraEksternalUsb();
+        let mismatch = false;
+
+        if (det.detected && det.brand) {
+            const cocokEng1 = (eng1 === det.brand);
+            const cocokEng2 = isDual && (eng2 === det.brand);
+            if (!cocokEng1 && !cocokEng2) {
+                mismatch = true;
+            }
+        }
+
+        const newState = mismatch
+            ? {
+                mismatch: true,
+                detectedBrand: det.brand,
+                detectedModel: det.model,
+                currentEngine: eng1
+            }
+            : { mismatch: false };
+
+        const berubah = JSON.stringify(newState) !== JSON.stringify(latestCameraMismatch);
+        latestCameraMismatch = newState;
+
+        if (berubah) {
+            io.emit('camera-mismatch', newState);
+        }
+    } catch (e) {}
+    isMismatchScanBusy = false;
+    return latestCameraMismatch;
+}
+
+// Jalankan pengecekan 2 detik setelah server menyala (kamera dicolok sebelum app dibuka)
+// dan setiap 6 detik (kamera dicolok di tengah-tengah saat app sudah berjalan)
+setTimeout(cekKetidaksesuaianKamera, 2000);
+setInterval(cekKetidaksesuaianKamera, 6000);
+// =======================================================
 // 11.5 📊 API STATUS DASHBOARD & ANALITIK (SUPPORT MULTI-MERK)
 // =======================================================
 expressApp.get('/api/sys-status', async (req, res) => {
@@ -3101,12 +3375,13 @@ expressApp.get('/api/sys-status', async (req, res) => {
             });
         }
         
-        res.json({ 
-            cameraConnected: isCamConnected, 
-            cameraModel: detectedCameraModelName || currentEngine.toUpperCase(),
-            totalSessionsToday: sessionsToday, 
-            history: history 
-        });
+        res.json({
+         cameraConnected: isCamConnected,
+         cameraModel: detectedCameraModelName || currentEngine.toUpperCase(),
+         cameraMismatch: latestCameraMismatch,
+         totalSessionsToday: sessionsToday,
+         history: history
+     });
     } catch (e) {
         console.error("Error Sys-Status:", e.message);
         res.json({ cameraConnected: false, totalSessionsToday: 0, history: {} });
@@ -3351,7 +3626,7 @@ expressApp.post('/api/settings/qris', (req, res) => {
                 fs.writeFileSync(settingsPath, JSON.stringify(dbSet, null, 2));
                 
                 // Langsung sambungkan ke Cloudflare tanpa perlu restart aplikasi
-                if (isTokenChanged && cloudflareToken.trim() !== "") {
+                if (isTokenChanged) {
                     console.log("🔄 Token baru terdeteksi! Menyambungkan ulang Cloudflare Tunnel...");
                     startCloudflareTunnel();
                 }
@@ -3779,19 +4054,19 @@ expressApp.get('/api/payment/check-status/:orderId', async (req, res) => {
         const key1 = qrisSettings.key1 ? qrisSettings.key1.trim() : "";
         const key2 = qrisSettings.key2 ? qrisSettings.key2.trim() : "";
 
-        // 1. Cek Manual via Midtrans / Gobiz
+        // 1. Midtrans / GoBiz
         if (gateway === 'midtrans' || gateway === 'gobiz') {
             if (!key1) return res.json({ success: false, status: 'not_found' });
-            
-            // Deteksi otomatis: Jika ada awalan SB-, berarti mode Sandbox
-            const isProd = !key1.includes('SB-'); 
-            
+            const isProd = !key1.includes('SB-');
             const coreApi = new midtransClient.CoreApi({ isProduction: isProd, serverKey: key1, clientKey: key2 });
             const statusResponse = await coreApi.transaction.status(orderId);
+            if (statusResponse.transaction_status === 'settlement' || statusResponse.transaction_status === 'capture') {
+                markDiscountUsedIfPending(orderId);
+            }
             return res.json({ success: true, status: statusResponse.transaction_status });
         }
-        
-        // 2. Cek Manual via Tripay
+
+        // 2. Tripay
         else if (gateway === 'tripay') {
             if (!key1) return res.json({ success: false, status: 'not_found' });
             const tpRes = await fetch(`https://tripay.co.id/api/transaction/detail?reference=${orderId}`, {
@@ -3799,12 +4074,13 @@ expressApp.get('/api/payment/check-status/:orderId', async (req, res) => {
             });
             const tpData = await tpRes.json();
             if (tpData.success) {
-                // Konversi status Tripay (PAID) menjadi bahasa yang dipahami sistem depan (settlement)
-                return res.json({ success: true, status: tpData.data.status === 'PAID' ? 'settlement' : 'pending' });
+                const isPaid = tpData.data.status === 'PAID';
+                if (isPaid) markDiscountUsedIfPending(orderId);
+                return res.json({ success: true, status: isPaid ? 'settlement' : 'pending' });
             }
         }
-        
-        // 3. Cek Manual via Duitku
+
+        // 3. Duitku
         else if (gateway === 'duitku') {
             if (!key1 || !key2) return res.json({ success: false, status: 'not_found' });
             const signature = crypto.createHash('md5').update(key2 + orderId + key1).digest('hex');
@@ -3813,82 +4089,69 @@ expressApp.get('/api/payment/check-status/:orderId', async (req, res) => {
                 body: JSON.stringify({ merchantCode: key2, merchantOrderId: orderId, signature: signature })
             });
             const dkData = await dkRes.json();
-            // 00 adalah kode sukses Duitku
-            return res.json({ success: true, status: dkData.statusCode === '00' ? 'settlement' : 'pending' });
+            const isPaid = dkData.statusCode === '00';
+            if (isPaid) markDiscountUsedIfPending(orderId);
+            return res.json({ success: true, status: isPaid ? 'settlement' : 'pending' });
         }
-        // 5. Cek Manual via NeetPay
+
+        // 4. NeetPay
         else if (gateway === 'neetpay') {
             if (!key1) return res.json({ success: false, status: 'not_found' });
             const npRes = await fetch(`https://api.neetpay.web.id/v1/transactions/${orderId}`, {
-                method: 'GET', 
-                headers: { 
-                    'Authorization': 'Bearer ' + key1,
-                    'X-API-KEY': key1,
-                    'Accept': 'application/json'
-                }
+                method: 'GET',
+                headers: { 'Authorization': 'Bearer ' + key1, 'X-API-KEY': key1, 'Accept': 'application/json' }
             });
             const npData = await npRes.json().catch(() => ({}));
             if (npRes.ok) {
                 const rawSt = (npData?.data?.status || npData?.status || '').toString().toUpperCase();
                 const isPaid = (rawSt === 'PAID' || rawSt === 'SUCCESS' || rawSt === 'SETTLEMENT' || rawSt === 'COMPLETED');
+                if (isPaid) markDiscountUsedIfPending(orderId);
                 return res.json({ success: true, status: isPaid ? 'settlement' : 'pending' });
             }
         }
 
-        // 4. Cek Manual via DOKU
+        // 5. DOKU
         else if (gateway === 'doku') {
             if (!key1 || !key2) return res.json({ success: false, status: 'not_found' });
-            
-            const isProd = !key2.startsWith('SB-'); 
+            const isProd = !key2.startsWith('SB-');
             const cleanClientId = key2.replace('SB-', '');
             const dokuBaseUrl = isProd ? 'https://api.doku.com' : 'https://api-sandbox.doku.com';
-
             const timestamp = new Date().toISOString().slice(0, 19) + 'Z';
             const requestId = 'req-chk-' + Date.now();
             const targetPath = `/orders/v1/status/${orderId}`;
-
-            // Untuk method GET di DOKU, Digest tidak perlu dimasukkan ke dalam komponen tanda tangan
             const sigComponent = `Client-Id:${cleanClientId}\nRequest-Id:${requestId}\nRequest-Timestamp:${timestamp}\nRequest-Target:${targetPath}`;
             const signatureDoku = 'HMACSHA256=' + crypto.createHmac('sha256', key1).update(sigComponent).digest('base64');
 
             const dokuRes = await fetch(dokuBaseUrl + targetPath, {
                 method: 'GET',
-                headers: {
-                    'Client-Id': cleanClientId, 'Request-Id': requestId, 'Request-Timestamp': timestamp, 'Signature': signatureDoku
-                }
+                headers: { 'Client-Id': cleanClientId, 'Request-Id': requestId, 'Request-Timestamp': timestamp, 'Signature': signatureDoku }
             });
-            
             const dokuData = await dokuRes.json().catch(() => ({}));
-          const trxStatus = (dokuData?.transaction?.status || dokuData?.order?.status || '').toString().toUpperCase();
-         if (dokuRes.ok && (trxStatus === 'SUCCESS' || trxStatus === 'PAID' || trxStatus === 'SETTLEMENT')) {
-              markDiscountUsedIfPending(orderId);
-              return res.json({ success: true, status: 'settlement' });
-          }
-          return res.json({ success: true, status: 'pending' });
+            const trxStatus = (dokuData?.transaction?.status || dokuData?.order?.status || '').toString().toUpperCase();
+            if (dokuRes.ok && (trxStatus === 'SUCCESS' || trxStatus === 'PAID' || trxStatus === 'SETTLEMENT')) {
+                markDiscountUsedIfPending(orderId);
+                return res.json({ success: true, status: 'settlement' });
+            }
+            return res.json({ success: true, status: 'pending' });
         }
-        
-        
-   // 6. Cek Manual via Xendit (Rencana Cadangan)
+
+        // 6. Xendit
         else if (gateway === 'xendit') {
             if (!key1) return res.json({ success: false, status: 'not_found' });
             const authHeader = 'Basic ' + Buffer.from(key1 + ':').toString('base64');
-            // Mencari transaksi berdasarkan ID Eksternal / Order ID
             const xenRes = await fetch(`https://api.xendit.co/qr_codes?external_id=${orderId}`, {
-                method: 'GET',
-                headers: { 'Authorization': authHeader }
+                method: 'GET', headers: { 'Authorization': authHeader }
             });
             const xenData = await xenRes.json();
             if (xenRes.ok && xenData.data && xenData.data.length > 0) {
-                // Xendit mengembalikan array, kita cek status elemen pertamanya
                 const isPaid = (xenData.data[0].status === 'COMPLETED' || xenData.data[0].status === 'PAID');
+                if (isPaid) markDiscountUsedIfPending(orderId);
                 return res.json({ success: true, status: isPaid ? 'settlement' : 'pending' });
             }
             return res.json({ success: true, status: 'pending' });
         }
 
-        // Jika Gateway tidak dikenali, kembalikan pending
         return res.json({ success: true, status: 'pending' });
-        
     } catch (error) {
         console.error("Gagal cek status manual:", error.message);
         res.json({ success: false, status: 'not_found' });
@@ -3919,8 +4182,11 @@ function startCloudflareTunnel() {
             isIntentionalRestart = false;
             global.publicTunnelUrl = "";
 
-            // SELALU GUNAKAN QUICK TUNNEL OTOMATIS AGAR SETIAP PC KLIEN LANGSUNG DAPAT URL WEBHOOK TANPA TOKEN!
-            const args = ['tunnel', '--no-autoupdate', '--url', 'http://localhost:3000'];
+            const cfgTunnel = safeReadJson(settingsPath, {});
+const customToken = (cfgTunnel.global?.cloudflareToken || '').trim();
+const args = customToken
+    ? ['tunnel', '--no-autoupdate', 'run', '--token', customToken]
+    : ['tunnel', '--no-autoupdate', '--url', 'http://localhost:3000'];
 
             console.log("🌐 [CLOUDFLARE] Membuat URL Webhook Publik Otomatis (Zero-Config)...");
             cfTunnelProcess = spawn(cloudflaredPath, args);
@@ -4043,7 +4309,35 @@ electronApp.on('render-process-gone', (event, webContents, details) => {
     console.warn('⚠️ [ANTI-FORCE CLOSE] Renderer mengalami gangguan, memuat ulang halaman dengan aman:', details.reason);
     try { webContents.reload(); } catch (e) {}
 });
+// =======================================================
+// 📌 INFO VERSI APLIKASI & DAFTAR PEMBARUAN FITUR (EDIT DI SINI TIAP UPDATE)
+// =======================================================
+const APP_CHANGELOG = [
+    {
+        title: "Setup Printer 1-Klik & Dual Printer (4R + A4 Newspaper)",
+        desc: "Pengaturan kertas langsung dari Dashboard, Tes Cetak kalibrasi otomatis, dan cetak bergantian paralel 2 printer."
+    },
+    {
+        title: "Google Drive Mode Aman & Auto-Folder",
+        desc: "Login bebas peringatan tidak aman, otomatis membuat folder siap pakai, serta status Cloud otomatis mengikuti tier."
+    },
+    {
+        title: "Deteksi Kamera Eksternal Real-Time & Pre-Launch Check",
+        desc: "Peringatan otomatis jika kamera USB tidak sesuai pengaturan dan pemeriksaan kesiapan Printer/G-Drive sebelum Launch."
+    },
+    {
+        title: "Tata Letak Topbar/Sidebar, Toggle Panduan Pose & Fullscreen",
+        desc: "Pilihan navigasi Dashboard fleksibel, opsi tampil/sembunyi video pose, serta tombol Layar Penuh di Event Manager."
+    }
+];
 
+expressApp.get('/api/app-info', (req, res) => {
+    res.json({
+        success: true,
+        version: electronApp.getVersion(),
+        changelog: APP_CHANGELOG
+    });
+});
 // =======================================================
 // 12. AKTIVASI EXPRESS SERVER LOKAL (PORT 3000)
 // =======================================================
