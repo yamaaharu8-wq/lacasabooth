@@ -978,6 +978,7 @@ if (mesinKamera.toLowerCase() !== 'canon') {
         }
 
         async function jepretKameraManual() {
+            isCaptureFailed = false;
             const btn = document.getElementById('btn-jepret-manual'); if (btn.disabled) return; btn.disabled = true;
             document.getElementById('mode-jepret-manual').style.display = 'none';
             const countdownLayar = document.getElementById('jepretCountdown'); const teksLoading = document.getElementById('loadingTeks');

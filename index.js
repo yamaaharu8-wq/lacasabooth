@@ -474,7 +474,7 @@ let EdsInitializeSDK, EdsGetCameraList, EdsGetChildCount, EdsGetChildAtIndex, Ed
 let EdsSendCommand, EdsSetPropertyData, EdsGetPropertyData, EdsSetPropertyDataUInt32, EdsGetPropertyDataUInt32;
 let EdsSendStatusCommand, EdsSetCapacity, EdsCreateFileStream, EdsDownload, EdsDownloadComplete;
 let EdsGetDirectoryItemInfo, EdsRelease, EdsCreateMemoryStream, EdsCreateEvfImageRef, EdsDownloadEvfImage;
-let EdsGetPointer, EdsGetLength, EdsSetObjectEventHandler, EdsTerminateSDK, EdsCloseSession;
+let EdsGetPointer, EdsGetLength, EdsSetObjectEventHandler, EdsTerminateSDK, EdsCloseSession, EdsGetEvent, EdsGetDeviceInfo;
 
 try {
     const edsdk = koffi.load(sdkPath);
@@ -491,7 +491,7 @@ try {
     EdsSendStatusCommand = edsdk.func('EdsError EdsSendStatusCommand(EdsBaseRef inCameraRef, uint32 inStatusCommand, int32 inParam)');
     EdsSetCapacity = edsdk.func('EdsError EdsSetCapacity(EdsBaseRef inCameraRef, EdsCapacity inCapacity)');
     EdsCreateFileStream = edsdk.func('EdsError EdsCreateFileStream(const char* inFileName, int32 inCreateDisposition, int32 inDesiredAccess, _Out_ EdsBaseRef* outStream)');
-    EdsDownload = edsdk.func('EdsError EdsDownload(EdsBaseRef inDirItemRef, uint32 inReadSize, EdsBaseRef inStream)');
+   EdsDownload = edsdk.func('EdsError EdsDownload(EdsBaseRef inDirItemRef, uint64 inReadSize, EdsBaseRef inStream)');
     EdsDownloadComplete = edsdk.func('EdsError EdsDownloadComplete(EdsBaseRef inDirItemRef)');
     EdsGetDirectoryItemInfo = edsdk.func('EdsError EdsGetDirectoryItemInfo(EdsBaseRef inDirItemRef, _Out_ void* outDirItemInfo)');
     EdsRelease = edsdk.func('uint32 EdsRelease(EdsBaseRef inRef)');
@@ -503,6 +503,8 @@ try {
     EdsSetObjectEventHandler = edsdk.func('EdsError EdsSetObjectEventHandler(EdsBaseRef inCameraRef, uint32 inEvent, EdsObjectEventHandler* inObjectEventHandler, void* inContext)');
     EdsTerminateSDK = edsdk.func('EdsError EdsTerminateSDK()');
     EdsCloseSession = edsdk.func('EdsError EdsCloseSession(EdsBaseRef inCameraRef)');
+    EdsGetEvent = edsdk.func('EdsError EdsGetEvent()');
+    EdsGetDeviceInfo = edsdk.func('EdsError EdsGetDeviceInfo(EdsBaseRef inCameraRef, _Out_ void* outDeviceInfo)');
     isEdsdkAvailable = true;
 } catch (sdkErr) {
     console.warn("⚠️ [CANON EDSDK] Gagal memuat EDSDK.dll (Mode Webcam/Sony/Nikon tetap berjalan normal):", sdkErr.message);
@@ -515,29 +517,60 @@ let currentActiveCameraSlot = 1;
 let latestLvBuffer = null;
 let lvInterval = null;
 let isEdsdkInitialized = false;
+let canonUsingDccFallback = false;
+let lastCanonDiagMsg = "";
+
+// Pompa event EDSDK setiap 80ms agar semua seri Canon (7D, 5D, hingga EOS R) selalu responsif
+setInterval(() => {
+    if (isEdsdkAvailable && isEdsdkInitialized && typeof EdsGetEvent === 'function') {
+        try { EdsGetEvent(); } catch (_) {}
+    }
+}, 80);
 
 function hubungkanKamera(forceReinit = false, targetSlot = null) {
-    if (!isEdsdkAvailable) return false;
-    console.log("🔌 Mencari kamera Canon via USB...");
+    if (!isEdsdkAvailable) {
+        lastCanonDiagMsg = "EDSDK.dll tidak dapat dimuat di Windows ini.";
+        return false;
+    }
+    console.log("🔌 Mencari kamera Canon via USB (Universal EDSDK)...");
+    lastCanonDiagMsg = "";
+
     try {
-        if (forceReinit && isEdsdkInitialized && !activeCamera) {
-            try { EdsTerminateSDK(); } catch (e) {}
-            isEdsdkInitialized = false;
+        if (forceReinit && isEdsdkInitialized) {
+            try { stopLiveView(); } catch (_) {}
+            canonCameraRefs.forEach((ref) => {
+                if (ref) {
+                    try { EdsCloseSession(ref); } catch (_) {}
+                    try { EdsRelease(ref); } catch (_) {}
+                }
+            });
+            activeCamera = null;
             canonCameraRefs = [null, null];
+            try { EdsTerminateSDK(); } catch (_) {}
+            isEdsdkInitialized = false;
         }
 
         if (!isEdsdkInitialized) {
             const initErr = EdsInitializeSDK();
             if (initErr !== 0) {
-                console.log(`❌ Gagal menyalakan EDSDK (Kode: 0x${initErr.toString(16)})`);
+                lastCanonDiagMsg = `EdsInitializeSDK gagal (0x${initErr.toString(16)})`;
+                console.log(`❌ ${lastCanonDiagMsg}`);
                 return false;
             }
             isEdsdkInitialized = true;
         }
 
+        // Segarkan antrean event USB Windows sebelum membaca daftar kamera
+        if (typeof EdsGetEvent === 'function') {
+            try { EdsGetEvent(); } catch (_) {}
+        }
+
         let cameraList = [null];
         const listErr = EdsGetCameraList(cameraList);
-        if (listErr !== 0 || !cameraList[0]) return false;
+        if (listErr !== 0 || !cameraList[0]) {
+            lastCanonDiagMsg = `EdsGetCameraList gagal (0x${listErr.toString(16)})`;
+            return false;
+        }
 
         let count = [0];
         EdsGetChildCount(cameraList[0], count);
@@ -546,6 +579,7 @@ function hubungkanKamera(forceReinit = false, targetSlot = null) {
             EdsRelease(cameraList[0]);
             activeCamera = null;
             canonCameraRefs = [null, null];
+            lastCanonDiagMsg = "EDSDK tidak melihat kamera (Count = 0).";
             console.log("⚠️ Tidak ada kamera Canon terdeteksi di jalur EDSDK.");
             return false;
         }
@@ -553,21 +587,46 @@ function hubungkanKamera(forceReinit = false, targetSlot = null) {
         console.log(`📸 Terdeteksi ${count[0]} unit Kamera Canon di USB.`);
         const dbSet = safeReadJson(settingsPath, {});
 
-        // Buka sesi untuk maksimal 2 kamera Canon yang tercolok
         for (let i = 0; i < Math.min(count[0], 2); i++) {
             if (!canonCameraRefs[i]) {
                 let cam = [null];
                 if (EdsGetChildAtIndex(cameraList[0], i, cam) === 0 && cam[0]) {
-                    if (EdsOpenSession(cam[0]) === 0) {
+                    // Coba buka sesi hingga 3x jika kamera sempat berstatus DEVICE_BUSY (0x81)
+                    let openErr = -1;
+                    for (let attempt = 0; attempt < 3; attempt++) {
+                        openErr = EdsOpenSession(cam[0]);
+                        if (openErr === 0) break;
+                        if (typeof EdsGetEvent === 'function') { try { EdsGetEvent(); } catch (_) {} }
+                    }
+
+                    if (openErr === 0) {
                         canonCameraRefs[i] = cam[0];
+
+                        // Baca nama bodi kamera (offset 256 pada struct EdsDeviceInfo)
+                        try {
+                            if (typeof EdsGetDeviceInfo === 'function') {
+                                const devInfo = Buffer.alloc(600);
+                                if (EdsGetDeviceInfo(cam[0], devInfo) === 0) {
+                                    const rawDesc = devInfo.subarray(256, 512).toString('utf8').split('\0')[0].trim();
+                                    if (rawDesc) detectedCameraModelName = rawDesc;
+                                }
+                            }
+                        } catch (_) {}
+
+                        // 1 = kEdsCameraStatusCommand_UIUnLock (membuka kunci tombol & layar kamera)
+try { EdsSendStatusCommand(cam[0], 1, 0); } catch (_) {}
+
+                        // Daftarkan callback transfer foto, set SaveTo = Host (2), dan lapor kapasitas disk PC
+                        EdsSetObjectEventHandler(cam[0], 0x0200, callbackPenarikFoto, null);
                         const saveTo = Buffer.alloc(4); saveTo.writeUInt32LE(2, 0);
                         EdsSetPropertyData(cam[0], 0x0000000b, 0, 4, saveTo);
                         const kapasitasPC = { numberOfFreeClusters: 0x7FFFFFFF, bytesPerSector: 512, reset: 1 };
                         EdsSetCapacity(cam[0], kapasitasPC);
-                        try { EdsSendStatusCommand(cam[0], 1, 0); } catch (e) {}
-                        EdsSetObjectEventHandler(cam[0], 0x0200, callbackPenarikFoto, null);
-                        console.log(`✅ Sesi Kamera Canon #${i + 1} berhasil dibuka!`);
+
+                        console.log(`✅ Sesi Kamera Canon #${i + 1} (${detectedCameraModelName || 'Canon EOS'}) berhasil dibuka!`);
                     } else {
+                        lastCanonDiagMsg = `EdsOpenSession ditolak (0x${openErr.toString(16)}) — pastikan EOS Utility / EOS Webcam Utility tidak aktif.`;
+                        console.warn(`⚠️ ${lastCanonDiagMsg}`);
                         EdsRelease(cam[0]);
                     }
                 }
@@ -575,7 +634,6 @@ function hubungkanKamera(forceReinit = false, targetSlot = null) {
         }
         EdsRelease(cameraList[0]);
 
-        // Tentukan kamera mana yang aktif sekarang
         const slotPilihan = targetSlot || (dbSet.global?.activeCameraSlot ? parseInt(dbSet.global.activeCameraSlot) : 1);
         currentActiveCameraSlot = slotPilihan;
 
@@ -585,50 +643,67 @@ function hubungkanKamera(forceReinit = false, targetSlot = null) {
             activeCamera = canonCameraRefs[0];
         }
 
+        if (activeCamera) canonUsingDccFallback = false;
         return activeCamera !== null;
     } catch (err) {
+        lastCanonDiagMsg = err.message;
         console.error("❌ Exception saat menghubungkan kamera:", err.message);
         return false;
     }
 }
 
-// TAMBAHKAN VARIABEL GLOBAL INI DI ATAS FUNGSI
-global.liveViewFrames = []; 
-const MAX_LIVE_FRAMES = 50; // Menyimpan ~2 detik terakhir dari Live View
+global.liveViewFrames = [];
+const MAX_LIVE_FRAMES = 50;
 
 function startLiveView() {
     if (lvInterval || !activeCamera) return;
-    const devicePC = Buffer.alloc(4); devicePC.writeUInt32LE(3);
-    EdsSetPropertyData(activeCamera, 0x00000500, 0, 4, devicePC);
+
+    // Nyalakan Evf_Mode jika belum aktif, lalu set Output = 3 (PC + Layar Monitor Kamera)
+    const evfModeOn = Buffer.alloc(4); evfModeOn.writeUInt32LE(1, 0);
+    const devicePcAndLcd = Buffer.alloc(4); devicePcAndLcd.writeUInt32LE(3, 0);
+
+    const aktifkanOutputEvf = (sisaCoba = 4) => {
+        if (!activeCamera) return;
+        EdsSetPropertyData(activeCamera, 0x00000501, 0, 4, evfModeOn);
+        const err = EdsSetPropertyData(activeCamera, 0x00000500, 0, 4, devicePcAndLcd);
+        if (err !== 0 && sisaCoba > 0) {
+            setTimeout(() => aktifkanOutputEvf(sisaCoba - 1), 150);
+        }
+    };
+    aktifkanOutputEvf();
 
     lvInterval = setInterval(() => {
+        if (!activeCamera) return;
         let stream = [null], evfImage = [null];
-        EdsCreateMemoryStream(0, stream);
-        EdsCreateEvfImageRef(stream[0], evfImage);
-        
+        if (EdsCreateMemoryStream(0, stream) !== 0 || !stream[0]) return;
+        if (EdsCreateEvfImageRef(stream[0], evfImage) !== 0 || !evfImage[0]) {
+            EdsRelease(stream[0]);
+            return;
+        }
+
         if (EdsDownloadEvfImage(activeCamera, evfImage[0]) === 0) {
             let ptr = [null], length = [0];
             EdsGetPointer(stream[0], ptr);
             EdsGetLength(stream[0], length);
             if (length[0] > 0 && ptr[0]) {
                 latestLvBuffer = Buffer.from(koffi.decode(ptr[0], 'uint8', length[0]));
-                
-                // SELALU REKAM FRAME KE MEMORI (Bypass syarat isLivePhotoOn)
                 if (!global.liveViewFrames) global.liveViewFrames = [];
                 global.liveViewFrames.push(latestLvBuffer);
-                
                 if (global.liveViewFrames.length > MAX_LIVE_FRAMES) {
-                    global.liveViewFrames.shift(); // Buang frame terlama
+                    global.liveViewFrames.shift();
                 }
             }
         }
-        EdsRelease(evfImage[0]); EdsRelease(stream[0]);
-    }, 45); // ~22 FPS
+        EdsRelease(evfImage[0]);
+        EdsRelease(stream[0]);
+    }, 45);
 }
+
 function stopLiveView() {
     if (lvInterval) { clearInterval(lvInterval); lvInterval = null; }
     if (activeCamera) {
-        const deviceNone = Buffer.alloc(4); deviceNone.writeUInt32LE(0);
+        // Cukup hentikan stream OutputDevice (0x0500 = 0), JANGAN matikan Evf_Mode agar tidak freeze saat lanjut foto
+        const deviceNone = Buffer.alloc(4); deviceNone.writeUInt32LE(0, 0);
         EdsSetPropertyData(activeCamera, 0x00000500, 0, 4, deviceNone);
     }
 }
@@ -1879,7 +1954,17 @@ expressApp.post('/capture', async (req, res) => {
      });
         return;
     }
-    // 2. JALUR CANON VIA EDSDK (BAWAAN)
+// 2. JALUR CANON UNIVERSAL (EDSDK + AUTO-FALLBACK DIGICAMCONTROL UNTUK SERI LAWAS)
+    if (activeEngine === 'canon' && !activeCamera && canonUsingDccFallback) {
+        const isPotret = (orientasiFinal === 'potret' || orientasiFinal === 'portrait');
+        const isMirror = (global.currentMirrorStatus === true);
+        res.status(200).json({ success: true, engine: 'canon-dcc' });
+        jepretViaDigiCamControl(isPotret, isMirror, liveFramesBase64).catch(err => {
+            io.emit('capture-error', { engine: 'canon', message: err.message });
+        });
+        return;
+    }
+
     const isLivePhotoOn = (dbSet.global?.livePhotoEnabled === true || dbSet.global?.livePhotoEnabled === "true");
     global.lastCapturedLiveFrames = isLivePhotoOn && global.liveViewFrames ? [...global.liveViewFrames] : null;
 
@@ -1889,9 +1974,37 @@ expressApp.post('/capture', async (req, res) => {
         await new Promise(r => setTimeout(r, 600));
     }
 
-    if (activeCamera) {
-        console.log(`[API] 📸 JEPRET CANON! (Mode: ${global.lastCaptureMode})`);
-        EdsSendCommand(activeCamera, kEdsCameraCommand_TakePicture, 0);
+   if (activeCamera) {
+     console.log(`[API] 📸 JEPRET CANON! (Mode: ${global.lastCaptureMode})`);
+     // Prioritas 1: TakePicture klasik (paling stabil untuk 600D, 7D, 60D, 5D, dan semua DSLR Canon)
+     let errShot = EdsSendCommand(activeCamera, kEdsCameraCommand_TakePicture, 0);
+
+     // Jika kamera sempat sibuk (0x81) tepat setelah stopLiveView, tunggu sebentar lalu ulangi
+     if (errShot === 0x00000081) {
+         await new Promise(r => setTimeout(r, 350));
+         errShot = EdsSendCommand(activeCamera, kEdsCameraCommand_TakePicture, 0);
+     }
+
+     // Prioritas 2 (Cadangan khusus EOS R / mirrorless jika TakePicture ditolak)
+     if (errShot !== 0) {
+         const kCmdPressShutter = 0x00000004;
+         let errAlt = EdsSendCommand(activeCamera, kCmdPressShutter, 3);
+         if (errAlt === 0) {
+             await new Promise(r => setTimeout(r, 150));
+             EdsSendCommand(activeCamera, kCmdPressShutter, 0);
+         } else {
+             console.error(`❌ [CANON SHUTTER ERROR] TakePicture: 0x${errShot.toString(16)} | Alt: 0x${errAlt.toString(16)}`);
+             io.emit('capture-error', {
+                 engine: 'canon',
+                 message: `Kamera Canon gagal menjepret (Kode 0x${errShot.toString(16)}). Pastikan lensa fokus/MF & mode dial di M.`
+             });
+         }
+     }
+ } else {
+        io.emit('capture-error', {
+            engine: 'canon',
+            message: 'Kamera Canon belum terhubung. Klik "Scan Ulang Kamera" di Dashboard.'
+        });
     }
 });
 // =======================================================
@@ -2928,16 +3041,84 @@ expressApp.post('/api/duplicate-printer', (req, res) => {
 });
 
 // =======================================================
-// ⚡ PENGIRIMAN LANGSUNG KE WINDOWS PRINT SPOOLER (TANPA TUNGGU)
+// 🖨️ MESIN CETAK NATIVE WINDOWS (100% IKUT PRINTING PREFERENCES)
 // =======================================================
+const nativePrintScriptPath = path.join(userDataPath, 'native_print.ps1');
+
+function ensureNativePrintScript() {
+    const psCode = [
+        'param(',
+        '    [Parameter(Mandatory=$true)][string]$PrinterName,',
+        '    [Parameter(Mandatory=$true)][string]$ImagePath',
+        ')',
+        'Add-Type -AssemblyName System.Drawing',
+        '$bytes = [System.IO.File]::ReadAllBytes($ImagePath)',
+        '$ms = New-Object System.IO.MemoryStream(,$bytes)',
+        '$script:img = [System.Drawing.Image]::FromStream($ms)',
+        '',
+        '$doc = New-Object System.Drawing.Printing.PrintDocument',
+        '$doc.PrinterSettings.PrinterName = $PrinterName',
+        'if (-not $doc.PrinterSettings.IsValid) {',
+        '    Write-Error "Printer tidak valid/tidak ditemukan: $PrinterName"',
+        '    exit 1',
+        '}',
+        '$doc.DocumentName = [System.IO.Path]::GetFileName($ImagePath)',
+        '$doc.OriginAtMargins = $false',
+        '$doc.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins(0, 0, 0, 0)',
+        '$doc.PrintController = New-Object System.Drawing.Printing.StandardPrintController',
+        '',
+        '$doc.add_PrintPage({',
+        '    param($sender, $e)',
+        '    $bounds = $e.PageBounds',
+        '    if (($script:img.Width -gt $script:img.Height -and $bounds.Height -gt $bounds.Width) -or',
+        '        ($script:img.Height -gt $script:img.Width -and $bounds.Width -gt $bounds.Height)) {',
+        '        $script:img.RotateFlip([System.Drawing.RotateFlipType]::Rotate90FlipNone)',
+        '    }',
+        '    $ratioX = $bounds.Width / $script:img.Width',
+        '    $ratioY = $bounds.Height / $script:img.Height',
+        '    $ratio = [Math]::Min($ratioX, $ratioY)',
+        '    $drawW = [int][Math]::Round($script:img.Width * $ratio)',
+        '    $drawH = [int][Math]::Round($script:img.Height * $ratio)',
+        '    $drawX = $bounds.X + [int][Math]::Round(($bounds.Width - $drawW) / 2)',
+        '    $drawY = $bounds.Y + [int][Math]::Round(($bounds.Height - $drawH) / 2)',
+        '',
+        '    $e.Graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic',
+        '    $e.Graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality',
+        '    $e.Graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality',
+        '    $e.Graphics.DrawImage($script:img, $drawX, $drawY, $drawW, $drawH)',
+        '    $e.HasMorePages = $false',
+        '})',
+        '',
+        '$doc.Print()',
+        '$doc.Dispose()',
+        '$script:img.Dispose()',
+        '$ms.Dispose()'
+    ].join('\r\n');
+
+    fs.writeFileSync(nativePrintScriptPath, psCode, 'utf8');
+    return nativePrintScriptPath;
+}
+
 let memLastPrinter4R = null;
 let memLastPrinterA4 = null;
 
-function kirimLangsungKeSpooler(printerName, fileName, command) {
-    console.log(`🖨️ [PRINTER INSTAN] Mengirim ke "${printerName}" (${path.basename(fileName)})`);
-    exec(command, { windowsHide: true }, (error, stdout, stderr) => {
-        if (error) {
-            console.error(`❌ [PRINTER ERROR - ${printerName}]:`, stderr || error.message);
+function kirimLangsungKeSpooler(printerName, targetImagePath) {
+    const scriptFile = ensureNativePrintScript();
+    console.log(`🖨️ [NATIVE PRINT] Mengirim "${path.basename(targetImagePath)}" -> "${printerName}" (Ikut Printing Preferences)`);
+
+    const child = spawn('powershell.exe', [
+        '-NoProfile',
+        '-ExecutionPolicy', 'Bypass',
+        '-File', scriptFile,
+        '-PrinterName', printerName,
+        '-ImagePath', targetImagePath
+    ], { windowsHide: true });
+
+    let errLog = '';
+    child.stderr.on('data', (d) => { errLog += d.toString(); });
+    child.on('close', (code) => {
+        if (code !== 0) {
+            console.error(`❌ [NATIVE PRINT ERROR - ${printerName}]:`, errLog.trim() || `Exit code ${code}`);
         }
     });
 }
@@ -2953,12 +3134,12 @@ expressApp.post('/api/print', (req, res) => {
 
     const targetPath = path.join(uploadDir, relativePath);
     if (!fs.existsSync(targetPath)) {
-    return res.status(404).json({ success: false, message: "File foto tidak ditemukan di disk!" });
-}
+        return res.status(404).json({ success: false, message: "File foto tidak ditemukan di disk!" });
+    }
+
     let settings = safeReadJson(settingsPath, {});
     if (!settings.global) settings.global = {};
 
-    const irfanViewPath = path.join(__dirname, 'IrfanView', 'i_view64.exe').replace('app.asar', 'app.asar.unpacked');
     const isA4 = (size === 'A4' || mode === 'newspaper');
     let printerTarget = "";
     let slotDipakai = 1;
@@ -2975,7 +3156,6 @@ expressApp.post('/api/print', (req, res) => {
             memLastPrinterA4 = nextIdx;
             slotDipakai = nextIdx;
             printerTarget = (nextIdx === 1) ? p1 : p2;
-
             settings.global.lastUsedPrinterA4Index = nextIdx;
             atomicWriteJson(settingsPath, settings);
         } else {
@@ -2995,7 +3175,6 @@ expressApp.post('/api/print', (req, res) => {
             memLastPrinter4R = nextIdx;
             slotDipakai = nextIdx;
             printerTarget = (nextIdx === 1) ? p1 : p2;
-
             settings.global.lastUsedPrinterIndex = nextIdx;
             atomicWriteJson(settingsPath, settings);
         } else {
@@ -3010,17 +3189,17 @@ expressApp.post('/api/print', (req, res) => {
         return res.status(400).json({ success: false, message: "Printer belum disetel di Dashboard!" });
     }
 
-    const folderConfig = ensureIrfanConfig(isA4 ? 'A4' : '4R', slotDipakai);
-    const perintahPrint = (action === 'open')
-        ? `"${irfanViewPath}" "${targetPath}" /ini="${folderConfig}"`
-        : `"${irfanViewPath}" "${targetPath}" /ini="${folderConfig}" /print="${printerTarget}"`;
+    if (action === 'open') {
+        const irfanViewPath = path.join(__dirname, 'IrfanView', 'i_view64.exe').replace('app.asar', 'app.asar.unpacked');
+        const folderConfig = ensureIrfanConfig(isA4 ? 'A4' : '4R', slotDipakai);
+        exec(`"${irfanViewPath}" "${targetPath}" /ini="${folderConfig}"`);
+    } else {
+        kirimLangsungKeSpooler(printerTarget, targetPath);
+    }
 
-    kirimLangsungKeSpooler(printerTarget, namaFileMentah, perintahPrint);
     res.json({ success: true, assignedPrinter: printerTarget, slot: slotDipakai });
 });
-// =======================================================
-// 🧪 TES CETAK 1-KLIK (GENERATE GAMBAR KALIBRASI OTOMATIS)
-// =======================================================
+
 expressApp.post('/api/test-print', async (req, res) => {
     try {
         const { printerName, size } = req.body;
@@ -3034,7 +3213,6 @@ expressApp.post('/api/test-print', async (req, res) => {
         const waktu = new Date().toLocaleString('id-ID');
         const safePrinterLabel = printerName.replace(/[<>&'"]/g, '');
 
-        // Buat gambar kalibrasi langsung di tempDir (tetap jalan meski PC klien belum punya foto/template!)
         const svgTest = `
             <svg width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg">
                 <rect width="100%" height="100%" fill="#ffffff"/>
@@ -3052,11 +3230,7 @@ expressApp.post('/api/test-print', async (req, res) => {
         const testImgPath = path.join(tempDir, `test_print_${isA4 ? 'A4' : '4R'}.jpg`);
         await sharp(Buffer.from(svgTest)).jpeg({ quality: 92 }).toFile(testImgPath);
 
-        const folderConfig = ensureIrfanConfig(isA4 ? 'A4' : '4R');
-        const irfanViewPath = path.join(__dirname, 'IrfanView', 'i_view64.exe').replace('app.asar', 'app.asar.unpacked');
-        const perintahPrint = `"${irfanViewPath}" "${testImgPath}" /ini="${folderConfig}" /print="${printerName.trim()}"`;
-
-       kirimLangsungKeSpooler(printerName.trim(), path.basename(testImgPath), perintahPrint);
+        kirimLangsungKeSpooler(printerName.trim(), testImgPath);
 
         res.json({ success: true, message: `✅ Halaman Tes Cetak (${isA4 ? 'A4' : '4R'}) dikirim ke "${printerName}"!` });
     } catch (err) {
@@ -3343,21 +3517,21 @@ setInterval(cekKetidaksesuaianKamera, 6000);
 expressApp.get('/api/sys-status', async (req, res) => {
     try {
         const cfg = safeReadJson(settingsPath, {});
-        const currentEngine = cfg?.global?.cameraEngine || 'canon';
+        const currentEngine = (cfg?.global?.cameraEngine || 'canon').toLowerCase();
         let isCamConnected = false;
 
-       if (currentEngine === 'canon') {
-         isCamConnected = (typeof activeCamera !== 'undefined' && activeCamera !== null);
-         if (!isCamConnected) isCamConnected = await cekKameraUsbUniversal('canon');
-     } else if (currentEngine === 'sony' || currentEngine === 'nikon') {
-         isCamConnected = dccCameraConnected || await cekKameraUsbUniversal(currentEngine);
-     } else {
-         isCamConnected = await cekKameraUsbUniversal(currentEngine);
-     }
-        
+        if (currentEngine === 'canon') {
+            isCamConnected = (typeof activeCamera !== 'undefined' && activeCamera !== null) || canonUsingDccFallback;
+            if (!isCamConnected) isCamConnected = await cekKameraUsbUniversal('canon');
+        } else if (currentEngine === 'sony' || currentEngine === 'nikon') {
+            isCamConnected = dccCameraConnected || await cekKameraUsbUniversal(currentEngine);
+        } else {
+            isCamConnected = await cekKameraUsbUniversal(currentEngine);
+        }
+
         let sessionsToday = 0;
         let history = {};
-        
+
         if (fs.existsSync(uploadDir)) {
             const items = fs.readdirSync(uploadDir);
             const todayStr = new Date().toISOString().split('T')[0];
@@ -3367,21 +3541,21 @@ expressApp.get('/api/sys-status', async (req, res) => {
                 if (fs.statSync(itemPath).isDirectory() && (item.startsWith('COL-') || item.startsWith('SS-') || item.startsWith('EVT-') || item.startsWith('NEWS-') || item.startsWith('FB-') || item.startsWith('AIBOOTH-'))) {
                     const stats = fs.statSync(itemPath);
                     const dateStr = stats.mtime.toISOString().split('T')[0];
-                    
+
                     if (dateStr === todayStr) sessionsToday++;
                     if (!history[dateStr]) history[dateStr] = 0;
                     history[dateStr]++;
                 }
             });
         }
-        
+
         res.json({
-         cameraConnected: isCamConnected,
-         cameraModel: detectedCameraModelName || currentEngine.toUpperCase(),
-         cameraMismatch: latestCameraMismatch,
-         totalSessionsToday: sessionsToday,
-         history: history
-     });
+            cameraConnected: isCamConnected,
+            cameraModel: detectedCameraModelName || currentEngine.toUpperCase(),
+            cameraMismatch: latestCameraMismatch,
+            totalSessionsToday: sessionsToday,
+            history: history
+        });
     } catch (e) {
         console.error("Error Sys-Status:", e.message);
         res.json({ cameraConnected: false, totalSessionsToday: 0, history: {} });
@@ -3397,50 +3571,79 @@ expressApp.get('/api/rescan-camera', async (req, res) => {
         const currentEngine = (cfg?.global?.cameraEngine || 'canon').toLowerCase();
         console.log(`[SISTEM] Meminta deteksi ulang kamera (Mode: ${currentEngine.toUpperCase()})...`);
 
-       if (currentEngine === 'canon') {
-         await matikanDccDaemon();
-         activeCamera = null;
-         hubungkanKamera(true);
-            
+        if (currentEngine === 'canon') {
+            canonUsingDccFallback = false;
+            await matikanDccDaemon();
+            hubungkanKamera(true);
+
             setTimeout(async () => {
                 if (activeCamera !== null) {
-                    res.json({ success: true, message: `✅ Berhasil! Kamera Canon EOS (EDSDK) terhubung & siap digunakan.` });
-                } else {
-                    const usbDetected = await cekKameraUsbUniversal('canon');
-                    if (usbDetected) {
-                        res.json({ success: true, message: `✅ Kamera ${detectedCameraModelName} terdeteksi di USB Windows (Mode Kompatibilitas).` });
-                    } else {
-                        res.json({ success: false, message: "⚠️ Kamera Canon tidak terdeteksi! Pastikan kabel USB tersambung & kamera menyala." });
+                    res.json({
+                        success: true,
+                        message: `✅ Berhasil! ${detectedCameraModelName || 'Kamera Canon EOS'} (Native EDSDK) terhubung & siap digunakan.`
+                    });
+                    return;
+                }
+
+                // Jika EDSDK gagal tetapi Windows melihat perangkat USB Canon -> coba Auto-Fallback via digiCamControl (32-bit/PTP)!
+                const usbDetected = await cekKameraUsbUniversal('canon');
+                if (usbDetected && fs.existsSync(dccGuiPath)) {
+                    const ready = await pastikanDccDaemonAktif();
+                    if (ready) {
+                        const listRes = await jalankanDccRemote('/c list cameras', 8000);
+                        const cleanOut = listRes.clean;
+                        const lowOut = listRes.raw.toLowerCase();
+                        const foundDcc = listRes.ok && cleanOut && cleanOut !== '[]' && cleanOut.length >= 3
+                            && !lowOut.includes('no camera') && !lowOut.includes('no connected device') && !lowOut.includes('error');
+
+                        if (foundDcc) {
+                            canonUsingDccFallback = true;
+                            dccCameraConnected = true;
+                            res.json({
+                                success: true,
+                                message: `✅ ${detectedCameraModelName || 'Kamera Canon'} terhubung via Mode Kompatibilitas Universal (Legacy/PTP)!`
+                            });
+                            return;
+                        }
                     }
+                    res.json({
+                        success: false,
+                        message: `⚠️ Windows mendeteksi "${detectedCameraModelName}", namun EDSDK ditolak.\nDetail: ${lastCanonDiagMsg || 'Port USB dikunci aplikasi lain'}\n\nPastikan EOS Webcam Utility sudah di-uninstall & coba ganti kabel USB.`
+                    });
+                } else {
+                    res.json({
+                        success: false,
+                        message: `⚠️ Kamera Canon tidak terdeteksi di USB Windows!\nPastikan kamera menyala, Wi-Fi di kamera OFF, dan gunakan kabel data USB langsung ke port laptop.`
+                    });
                 }
             }, 900);
         } else if (currentEngine === 'webcam') {
             res.json({ success: true, message: "✅ Mode Webcam / Capture Card (UVC) aktif & siap digunakan!" });
-       } else if (currentEngine === 'sony' || currentEngine === 'nikon') {
-         if (!fs.existsSync(dccGuiPath)) {
-             return res.json({ success: false, message: "⚠️ File sdk/dcc/CameraControl.exe belum terpasang di folder aplikasi!" });
-         }
-         const ready = await pastikanDccDaemonAktif();
-         if (!ready) {
-             dccCameraConnected = false;
-             return res.json({ success: false, message: "⚠️ Mesin digiCamControl gagal merespon. Coba klik Scan Ulang sekali lagi." });
-         }
+        } else if (currentEngine === 'sony' || currentEngine === 'nikon') {
+            if (!fs.existsSync(dccGuiPath)) {
+                return res.json({ success: false, message: "⚠️ File sdk/dcc/CameraControl.exe belum terpasang di folder aplikasi!" });
+            }
+            const ready = await pastikanDccDaemonAktif();
+            if (!ready) {
+                dccCameraConnected = false;
+                return res.json({ success: false, message: "⚠️ Mesin digiCamControl gagal merespon. Coba klik Scan Ulang sekali lagi." });
+            }
 
-         const listRes = await jalankanDccRemote('/c list cameras', 10000);
-         const cleanOut = listRes.clean;
-         const lowOut = listRes.raw.toLowerCase();
-         const isNotFound = !listRes.ok || !cleanOut || cleanOut === '[]' || cleanOut === 'null' || cleanOut === ':' || cleanOut.length < 3
-             || lowOut.includes('no camera') || lowOut.includes('no connected device') || lowOut.includes('error');
+            const listRes = await jalankanDccRemote('/c list cameras', 10000);
+            const cleanOut = listRes.clean;
+            const lowOut = listRes.raw.toLowerCase();
+            const isNotFound = !listRes.ok || !cleanOut || cleanOut === '[]' || cleanOut === 'null' || cleanOut === ':' || cleanOut.length < 3
+                || lowOut.includes('no camera') || lowOut.includes('no connected device') || lowOut.includes('error');
 
-         if (!isNotFound) {
-             dccCameraConnected = true;
-             dccDetectedModel = `${currentEngine.toUpperCase()} (${cleanOut})`;
-             res.json({ success: true, message: `✅ Kamera ${currentEngine.toUpperCase()} terhubung & siap jepret!\nID: ${cleanOut}` });
-         } else {
-             dccCameraConnected = false;
-             res.json({ success: false, message: `⚠️ Kamera ${currentEngine.toUpperCase()} belum terbaca. Pastikan kabel Micro-USB Data tercolok & USB Connection = PC Remote.` });
-         }
-     }else {
+            if (!isNotFound) {
+                dccCameraConnected = true;
+                dccDetectedModel = `${currentEngine.toUpperCase()} (${cleanOut})`;
+                res.json({ success: true, message: `✅ Kamera ${currentEngine.toUpperCase()} terhubung & siap jepret!\nID: ${cleanOut}` });
+            } else {
+                dccCameraConnected = false;
+                res.json({ success: false, message: `⚠️ Kamera ${currentEngine.toUpperCase()} belum terbaca. Pastikan kabel Micro-USB Data tercolok & USB Connection = PC Remote.` });
+            }
+        } else {
             const isConnected = await cekKameraUsbUniversal(currentEngine);
             if (isConnected) {
                 res.json({ success: true, message: `✅ Berhasil! Kamera ${detectedCameraModelName || currentEngine.toUpperCase()} terdeteksi & siap digunakan.` });

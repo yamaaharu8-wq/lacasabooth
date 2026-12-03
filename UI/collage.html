@@ -921,10 +921,12 @@ function inisialisasiTabFormat() {
         }
 
         async function jepretKamera() {
+            isCaptureFailed = false;
             document.getElementById('mode-jepret').style.display = 'none'; 
             const countdownLayar = document.getElementById('jepretCountdown'); 
             const teksLoading = document.getElementById('loadingTeks');
             let namaFotoSebelumnya = ""; 
+            
             try { 
                 const resAwal = await fetch('/api/photobox-raws'); 
                 const dataAwal = await resAwal.json(); 
