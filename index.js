@@ -100,11 +100,19 @@ if (!fs.existsSync(CREDENTIALS_PATH)) {
 // ----------------------------------------------------------------------
 
 const sharp = require('sharp');
+sharp.cache(false);
+sharp.concurrency(2);
+
+const crashLogPath = path.join(userDataPath, 'app_crash.log');
+function tulisLogCrash(kategori, pesan) {
+    try {
+        const baris = `[${new Date().toISOString()}] [${kategori}] ${pesan}\n`;
+        fs.appendFileSync(crashLogPath, baris, 'utf8');
+    } catch (_) {}
+}
 const multer = require('multer');
 const { exec, spawn } = require('child_process');
-const baileys = require('@whiskeysockets/baileys');
-const makeWASocket = baileys.default || baileys.makeWASocket;
-const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = baileys;
+const loadBaileys = require('./baileys_loader');
 const pino = require('pino');
 const waQrGenerator = require('qrcode');
 const qrcode = require('qrcode-terminal');
@@ -290,13 +298,162 @@ global.currentMirrorStatus = false;
 let activeEvent = null; 
 
 let activeSessionId = 'DEFAULT_SESSION';
+// =======================================================
+// 📱 RIWAYAT SESI TERAKHIR & HELPER PRE-CREATE FOLDER G-DRIVE
+// =======================================================
+const lastSessionPath = path.join(userDataPath, 'last_session.json');
+const sessionLinksPath = path.join(userDataPath, 'session_links.json');
 
+function simpanLinkSesi(sessionId, driveLink, fileUrl = '', extra = {}) {
+    if (!sessionId || !driveLink || driveLink === 'processing') return;
+    try {
+        const map = safeReadJson(sessionLinksPath, {});
+        const prev = map[sessionId] || {};
+        map[sessionId] = {
+            id: sessionId,
+            sessionId,
+            label: extra.label || prev.label || sessionId,
+            driveLink,
+            fileUrl: fileUrl || prev.fileUrl || '',
+            photoCount: extra.photoCount || prev.photoCount || 1,
+            type: extra.type || prev.type || 'session',
+            updatedAt: Date.now()
+        };
+        const keys = Object.keys(map);
+        if (keys.length > 1000) {
+            keys.sort((a, b) => (map[a].updatedAt || 0) - (map[b].updatedAt || 0));
+            keys.slice(0, keys.length - 1000).forEach(k => delete map[k]);
+        }
+        atomicWriteJson(sessionLinksPath, map);
+    } catch (_) {}
+}
+
+function simpanSesiTerakhir(patchObj) {
+    try {
+        const current = safeReadJson(lastSessionPath, {});
+        const updated = { ...current, ...patchObj, updatedAt: Date.now() };
+        atomicWriteJson(lastSessionPath, updated);
+        if (updated.sessionId && updated.driveLink && updated.driveLink.startsWith('https://')) {
+            simpanLinkSesi(updated.sessionId, updated.driveLink, updated.fileUrl);
+        }
+    } catch (_) {}
+}
+
+expressApp.get('/api/last-session', (req, res) => {
+    try {
+        const data = safeReadJson(lastSessionPath, null);
+        if (!data || !data.fileUrl) {
+            return res.json({ success: false, message: 'Belum ada sesi selesai.' });
+        }
+        res.json({ success: true, session: data });
+    } catch (e) {
+        res.json({ success: false, message: e.message });
+    }
+});
+
+async function buatSubfolderSesiDrive(folderName, parentFolderId) {
+    if (!oauth2Client || !fs.existsSync(TOKEN_PATH)) return null;
+    const tokens = safeReadJson(TOKEN_PATH, null);
+    if (!tokens) return null;
+    oauth2Client.setCredentials(tokens);
+
+    const drive = google.drive({ version: 'v3', auth: oauth2Client });
+    const folderMeta = {
+        name: folderName,
+        mimeType: 'application/vnd.google-apps.folder',
+        ...(parentFolderId ? { parents: [parentFolderId] } : {})
+    };
+
+    const createRes = await Promise.race([
+        drive.files.create({ resource: folderMeta, fields: 'id' }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout buat folder Drive')), 6000))
+    ]);
+
+    const newFolderId = createRes?.data?.id;
+    if (!newFolderId) return null;
+
+    try {
+        await drive.permissions.create({
+            fileId: newFolderId,
+            requestBody: { role: 'reader', type: 'anyone' }
+        });
+    } catch (_) {}
+
+    return {
+        id: newFolderId,
+        link: `https://drive.google.com/drive/folders/${newFolderId}`
+    };
+}
+
+async function buatBufferQrOverlay(qrUrl, canvasW, canvasH, cfgGlobal = {}, templateQrSlot = null) {
+    const hasCustomSlot = Boolean(
+        templateQrSlot &&
+        typeof templateQrSlot.x === 'number' &&
+        typeof templateQrSlot.y === 'number' &&
+        typeof templateQrSlot.size === 'number' &&
+        templateQrSlot.size >= 40
+    );
+
+    const pickHex = (val, fallback) => (/^#[0-9a-fA-F]{6}$/.test(val || '') ? val : fallback);
+
+    const qrColor = pickHex(
+        hasCustomSlot && templateQrSlot.color ? templateQrSlot.color : cfgGlobal.printQrColor,
+        '#1e293b'
+    );
+    const bgTransparent = (hasCustomSlot && typeof templateQrSlot.bgTransparent === 'boolean')
+        ? templateQrSlot.bgTransparent
+        : (cfgGlobal.printQrBgTransparent === true);
+    const qrBgColor = pickHex(
+        hasCustomSlot && templateQrSlot.bgColor ? templateQrSlot.bgColor : cfgGlobal.printQrBgColor,
+        '#ffffff'
+    );
+    const rawOpacity = (hasCustomSlot && templateQrSlot.opacity !== undefined)
+        ? parseInt(templateQrSlot.opacity)
+        : parseInt(cfgGlobal.printQrOpacity);
+    const opacityPct = Math.max(25, Math.min(100, isNaN(rawOpacity) ? 90 : rawOpacity));
+    const opacityFloat = (opacityPct / 100).toFixed(2);
+
+    let qrPx, left, top;
+
+    if (hasCustomSlot) {
+        qrPx = Math.max(64, Math.min(Math.min(canvasW, canvasH), Math.round(templateQrSlot.size)));
+        left = Math.max(0, Math.min(canvasW - qrPx, Math.round(templateQrSlot.x)));
+        top = Math.max(0, Math.min(canvasH - qrPx, Math.round(templateQrSlot.y)));
+    } else {
+        // Fallback otomatis untuk template lama yang belum pernah diatur posisi QR-nya
+        const sizePct = Math.max(8, Math.min(22, parseInt(cfgGlobal.printQrSizePct) || 13));
+        qrPx = Math.max(96, Math.min(420, Math.round(canvasW * (sizePct / 100))));
+        const margin = Math.round(canvasW * 0.03);
+        left = Math.max(0, canvasW - qrPx - margin);
+        top = Math.max(0, canvasH - qrPx - margin);
+    }
+
+    const rawSvg = await waQrGenerator.toString(qrUrl, {
+        type: 'svg',
+        margin: bgTransparent ? 0 : 2,
+        errorCorrectionLevel: 'M',
+        color: {
+            dark: qrColor,
+            light: bgTransparent ? '#00000000' : qrBgColor
+        }
+    });
+
+    const styledSvg = rawSvg
+        .replace('<svg ', `<svg width="${qrPx}" height="${qrPx}" `)
+        .replace(/(<svg[^>]*>)/, `$1<g opacity="${opacityFloat}">`)
+        .replace('</svg>', '</g></svg>');
+
+    const qrBuf = await sharp(Buffer.from(styledSvg)).png().toBuffer();
+
+    return { input: qrBuf, left, top };
+}
 
 // =======================================================
 // 2. 🤖 SISTEM WHATSAPP BOT LOKAL (BAILEYS - TANPA CHROME)
 // =======================================================
 const waSessionPath = path.join(userDataPath, 'wa_baileys_auth');
-const oldWaSessionPath = path.join(userDataPath, 'wa_session'); // Folder bekas whatsapp-web.js
+const waVersionCachePath = path.join(userDataPath, 'wa_version_cache.json');
+const oldWaSessionPath = path.join(userDataPath, 'wa_session');
 let waClient = null;
 let waBotStatus = 'STARTING';
 let waBotQr = '';
@@ -304,71 +461,100 @@ let waBotQrImage = '';
 let isWaInitializing = false;
 let isManualWaLogout = false;
 let waReconnectTimer = null;
-let waUnknownRetryCount = 0;
+let waReconnectAttempt = 0;
+let waBotLastError = '';
+
+function tutupSocketWaLama() {
+    try {
+        if (waClient) {
+            waClient.ev.removeAllListeners('connection.update');
+            waClient.ev.removeAllListeners('creds.update');
+            try { waClient.ws?.close(); } catch (_) {}
+            try { waClient.end(undefined); } catch (_) {}
+            waClient = null;
+        }
+    } catch (_) {}
+}
 
 function matikanBotWaSafely() {
     isManualWaLogout = true;
     if (waReconnectTimer) { clearTimeout(waReconnectTimer); waReconnectTimer = null; }
-    try {
-        if (waClient) {
-            waClient.ev.removeAllListeners('connection.update');
-            waClient.end(undefined);
-            waClient = null;
-        }
-    } catch (e) {}
+    tutupSocketWaLama();
+}
+
+function jadwalkanReconnectWa(delayMs = null) {
+    if (isManualWaLogout) return;
+    if (waReconnectTimer) clearTimeout(waReconnectTimer);
+    waReconnectAttempt++;
+    const backoff = delayMs !== null
+        ? delayMs
+        : Math.min(20000, Math.round(3000 * Math.pow(1.4, Math.min(waReconnectAttempt, 6))));
+    waReconnectTimer = setTimeout(() => nyalakanMesinWa(), backoff);
 }
 
 async function nyalakanMesinWa() {
-    if (isWaInitializing) return;
+    if (isWaInitializing || isManualWaLogout) return;
     isWaInitializing = true;
-    isManualWaLogout = false;
     if (waReconnectTimer) { clearTimeout(waReconnectTimer); waReconnectTimer = null; }
 
     try {
+        tutupSocketWaLama();
+     const rawBaileys = await loadBaileys();
+     const baileys = (rawBaileys && rawBaileys.useMultiFileAuthState) ? rawBaileys : (rawBaileys?.default || rawBaileys);
+     const makeWASocket = typeof baileys.makeWASocket === 'function'
+         ? baileys.makeWASocket
+         : (typeof rawBaileys?.default === 'function' ? rawBaileys.default : baileys.default);
+     const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = baileys;
         if (!fs.existsSync(waSessionPath)) fs.mkdirSync(waSessionPath, { recursive: true });
         const { state, saveCreds } = await useMultiFileAuthState(waSessionPath);
 
-        // Ambil versi WhatsApp Web terbaru secara otomatis (dengan fallback aman jika offline)
-        let version = [2, 3000, 1015901307];
+        // Pakai cache versi terbaru agar tidak pernah jatuh ke versi jadul saat internet lambat
+        const cachedVer = safeReadJson(waVersionCachePath, null);
+        let version = Array.isArray(cachedVer) ? cachedVer : [2, 3000, 1027934701];
         try {
             const latest = await fetchLatestBaileysVersion();
-            if (latest && latest.version) version = latest.version;
+            if (latest && Array.isArray(latest.version)) {
+                version = latest.version;
+                atomicWriteJson(waVersionCachePath, version);
+            }
         } catch (e) {
-            console.warn("⚠️ [WA] Gagal cek versi WA terbaru, menggunakan versi bawaan.");
+            console.warn("⚠️ [WA] Gagal cek versi terbaru, memakai versi cache:", version.join('.'));
         }
 
-    waClient = makeWASocket({
-    version,
-    auth: state,
-    logger: pino({ level: 'silent' }),
-    browser: Browsers.windows('Chrome'), // Identitas browser resmi agar tidak ditolak WA Business
-    printQRInTerminal: false,
-    syncFullHistory: false,
-    markOnlineOnConnect: false,
-    connectTimeoutMs: 60000,
-    defaultQueryTimeoutMs: 60000, // Mencegah timeout saat WA Business sinkronisasi label/profil
-    shouldIgnoreJid: (jid) => jid.endsWith('@g.us') || jid === 'status@broadcast' || jid.endsWith('@newsletter')
-});
+       const sock = makeWASocket({
+            version,
+            auth: state,
+            logger: pino({ level: 'silent' }),
+            browser: Browsers.windows('Chrome'),
+            printQRInTerminal: false,
+            syncFullHistory: false,
+            markOnlineOnConnect: false,
+            generateHighQualityLinkPreview: false,
+            getMessage: async () => undefined,
+            connectTimeoutMs: 60000,
+            defaultQueryTimeoutMs: 45000,
+            keepAliveIntervalMs: 25000,
+            retryRequestDelayMs: 2000,
+            shouldIgnoreJid: (jid) => jid.endsWith('@g.us') || jid === 'status@broadcast' || jid.endsWith('@newsletter')
+        });
+        waClient = sock;
 
-        waClient.ev.on('creds.update', saveCreds);
+        sock.ev.on('creds.update', saveCreds);
 
-        waClient.ev.on('connection.update', async (update) => {
+        sock.ev.on('connection.update', async (update) => {
+            // Abaikan event dari socket lama yang sudah diganti
+            if (waClient !== sock || isManualWaLogout) return;
             const { connection, lastDisconnect, qr } = update;
 
             if (qr) {
-                console.log('📲 [WA BAILEYS] QR Code baru tersedia! Silakan scan di Dashboard.');
-                waBotStatus = 'QR_READY';
-                waBotQr = qr;
-                waUnknownRetryCount = 0;
+    console.log('📲 [WA BAILEYS] QR Code baru tersedia! Silakan scan di Dashboard.');
+    waBotStatus = 'QR_READY';
+    waBotQr = qr;
+    waBotLastError = '';
+    waReconnectAttempt = 0;
                 try {
-                    waBotQrImage = await waQrGenerator.toDataURL(qr, {
-                        errorCorrectionLevel: 'M',
-                        margin: 2,
-                        width: 240
-                    });
-                } catch (e) {
-                    waBotQrImage = '';
-                }
+                    waBotQrImage = await waQrGenerator.toDataURL(qr, { errorCorrectionLevel: 'M', margin: 2, width: 240 });
+                } catch (_) { waBotQrImage = ''; }
             }
 
             if (connection === 'open') {
@@ -376,48 +562,48 @@ async function nyalakanMesinWa() {
                 waBotStatus = 'READY';
                 waBotQr = '';
                 waBotQrImage = '';
-                waUnknownRetryCount = 0;
+                waReconnectAttempt = 0;
+                waBotLastError = '';
             }
 
             if (connection === 'close') {
-                if (isManualWaLogout) return;
+    const errObj = lastDisconnect?.error;
+    const statusCode = errObj?.output?.statusCode;
+    const errMsg = errObj?.message || (errObj ? String(errObj) : 'Koneksi terputus');
+    waBotLastError = `Kode ${statusCode || 'net'}: ${errMsg}`;
+    console.log(`⚠️ [WA BAILEYS] Putus (${waBotLastError})`);
 
-                const errObj = lastDisconnect?.error;
-                const statusCode = errObj?.output?.statusCode;
-                const errMsg = errObj?.message || (errObj ? String(errObj) : 'Tidak ada detail');
-                const isLoggedOut = statusCode === DisconnectReason.loggedOut; // 401
-                const isRestartRequired = statusCode === DisconnectReason.restartRequired; // 515
+    tutupSocketWaLama();
 
-                console.log(`⚠️ [WA BAILEYS] Koneksi tertutup (Kode: ${statusCode || 'unknown'}) | Detail: ${errMsg}`);
-
-                if (isLoggedOut) {
-                    waBotStatus = 'STARTING';
-                    waBotQr = '';
-                    waBotQrImage = '';
-                    try { fs.rmSync(waSessionPath, { recursive: true, force: true }); } catch (e) {}
-                    waReconnectTimer = setTimeout(() => nyalakanMesinWa(), 2000);
-                } else if (!statusCode) {
-                    // Jika error sistem (unknown), beri jeda 5 detik dan batasi percobaan agar terminal tidak spam
-                    waUnknownRetryCount = (typeof waUnknownRetryCount === 'number' ? waUnknownRetryCount : 0) + 1;
-                    if (waUnknownRetryCount <= 5) {
-                        waBotStatus = 'STARTING';
-                        waReconnectTimer = setTimeout(() => nyalakanMesinWa(), 5000);
-                    } else {
-                        console.error("❌ [WA BAILEYS] Berhenti mencoba ulang setelah 5x error sistem. Cek pesan Detail di atas.");
-                        waBotStatus = 'ERROR';
-                    }
-                } else {
-    waUnknownRetryCount = 0;
-    waBotStatus = isRestartRequired ? 'AUTHENTICATED' : 'STARTING';
-    waReconnectTimer = setTimeout(() => nyalakanMesinWa(), isRestartRequired ? 500 : 2500);
+    if (statusCode === DisconnectReason.loggedOut || statusCode === 405) {
+        waBotStatus = 'STARTING';
+        waBotQr = '';
+        waBotQrImage = '';
+        try { if (fs.existsSync(waVersionCachePath)) fs.unlinkSync(waVersionCachePath); } catch (_) {}
+        if (statusCode === DisconnectReason.loggedOut) {
+            try { fs.rmSync(waSessionPath, { recursive: true, force: true }); } catch (_) {}
+        }
+        jadwalkanReconnectWa(2500);
+    } else if (statusCode === DisconnectReason.restartRequired) {
+        waBotStatus = 'AUTHENTICATED';
+        waReconnectAttempt = 0;
+        jadwalkanReconnectWa(800);
+    } else if (statusCode === DisconnectReason.connectionReplaced || statusCode === 440) {
+        waBotStatus = 'STARTING';
+        jadwalkanReconnectWa(10000);
+    } else {
+        waBotStatus = 'STARTING';
+        jadwalkanReconnectWa();
+    }
 }
-            }
         });
     } catch (err) {
-        console.error("❌ [WA BAILEYS ERROR] Gagal inisialisasi:", err.message);
-        waBotStatus = 'STARTING';
-        waReconnectTimer = setTimeout(() => nyalakanMesinWa(), 5000);
-    } finally {
+    waBotLastError = err.message || String(err);
+    console.error("❌ [WA BAILEYS ERROR]:", err.stack || err.message);
+    tulisLogCrash('WA_INIT_ERROR', err.stack || err.message);
+    waBotStatus = 'STARTING';
+    jadwalkanReconnectWa();
+} finally {
         isWaInitializing = false;
     }
 }
@@ -425,8 +611,9 @@ async function nyalakanMesinWa() {
 nyalakanMesinWa();
 
 expressApp.get('/api/wa-status', (req, res) => {
-    res.json({ status: waBotStatus, qr: waBotQr, qrImage: waBotQrImage });
+    res.json({ status: waBotStatus, qr: waBotQr, qrImage: waBotQrImage, lastError: waBotLastError });
 });
+
 
 expressApp.post('/api/wa-logout', async (req, res) => {
     console.log("🔄 [WA BAILEYS] Memproses Reset & Pembersihan Sesi WA...");
@@ -434,21 +621,19 @@ expressApp.post('/api/wa-logout', async (req, res) => {
     waBotStatus = 'STARTING';
     waBotQr = '';
     waBotQrImage = '';
+    waBotLastError = '';
+try { if (fs.existsSync(waVersionCachePath)) fs.unlinkSync(waVersionCachePath); } catch (_) {}
+    waReconnectAttempt = 0;
     if (waReconnectTimer) { clearTimeout(waReconnectTimer); waReconnectTimer = null; }
-waUnknownRetryCount = 0;
-    try {
-        if (waClient) {
-            await waClient.logout().catch(() => {});
-            waClient.ev.removeAllListeners('connection.update');
-            waClient.end(undefined);
-            waClient = null;
-        }
-    } catch (e) {}
 
-    // Hapus folder auth Baileys & sisa folder lama jika ada
+    try {
+        if (waClient) await waClient.logout().catch(() => {});
+    } catch (_) {}
+    tutupSocketWaLama();
+
     [waSessionPath, oldWaSessionPath].forEach(dir => {
         if (fs.existsSync(dir)) {
-            try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
+            try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
         }
     });
 
@@ -456,7 +641,7 @@ waUnknownRetryCount = 0;
         isManualWaLogout = false;
         isWaInitializing = false;
         nyalakanMesinWa();
-    }, 1000);
+    }, 1200);
 
     res.json({ success: true });
 });
@@ -468,13 +653,14 @@ koffi.alias('EdsError', 'uint32');
 const EdsBaseRef = koffi.pointer('EdsBaseRef', koffi.opaque());
 const EdsCapacity = koffi.struct('EdsCapacity', { numberOfFreeClusters: 'int32', bytesPerSector: 'int32', reset: 'int32' });
 const EdsObjectEventHandler = koffi.proto('EdsError EdsObjectEventHandler(uint32 inEvent, EdsBaseRef inRef, void* inContext)');
+const EdsStateEventHandler = koffi.proto('EdsError EdsStateEventHandler(uint32 inEvent, uint32 inEventData, void* inContext)');
 
 let isEdsdkAvailable = false;
 let EdsInitializeSDK, EdsGetCameraList, EdsGetChildCount, EdsGetChildAtIndex, EdsOpenSession;
 let EdsSendCommand, EdsSetPropertyData, EdsGetPropertyData, EdsSetPropertyDataUInt32, EdsGetPropertyDataUInt32;
 let EdsSendStatusCommand, EdsSetCapacity, EdsCreateFileStream, EdsDownload, EdsDownloadComplete;
 let EdsGetDirectoryItemInfo, EdsRelease, EdsCreateMemoryStream, EdsCreateEvfImageRef, EdsDownloadEvfImage;
-let EdsGetPointer, EdsGetLength, EdsSetObjectEventHandler, EdsTerminateSDK, EdsCloseSession, EdsGetEvent, EdsGetDeviceInfo;
+let EdsGetPointer, EdsGetLength, EdsSetObjectEventHandler, EdsSetCameraStateEventHandler, EdsTerminateSDK, EdsCloseSession, EdsGetEvent, EdsGetDeviceInfo;
 
 try {
     const edsdk = koffi.load(sdkPath);
@@ -505,6 +691,7 @@ try {
     EdsCloseSession = edsdk.func('EdsError EdsCloseSession(EdsBaseRef inCameraRef)');
     EdsGetEvent = edsdk.func('EdsError EdsGetEvent()');
     EdsGetDeviceInfo = edsdk.func('EdsError EdsGetDeviceInfo(EdsBaseRef inCameraRef, _Out_ void* outDeviceInfo)');
+    EdsSetCameraStateEventHandler = edsdk.func('EdsError EdsSetCameraStateEventHandler(EdsBaseRef inCameraRef, uint32 inEvent, EdsStateEventHandler* inStateEventHandler, void* inContext)');
     isEdsdkAvailable = true;
 } catch (sdkErr) {
     console.warn("⚠️ [CANON EDSDK] Gagal memuat EDSDK.dll (Mode Webcam/Sony/Nikon tetap berjalan normal):", sdkErr.message);
@@ -526,6 +713,47 @@ setInterval(() => {
         try { EdsGetEvent(); } catch (_) {}
     }
 }, 80);
+const kEdsCameraCommand_ExtendShutDownTimer = 0x00000001;
+let wasLvActiveBeforeDisconnect = false;
+let canonNeedsReinit = false;
+let lvConsecutiveFatalErr = 0;
+
+function tanganiKameraPutus(alasan = 'Koneksi USB terputus') {
+    if (!activeCamera && !lvInterval) return;
+    console.warn(`⚠️ [CANON DISCONNECT] ${alasan} — membersihkan sesi...`);
+    wasLvActiveBeforeDisconnect = (lvInterval !== null);
+    if (lvInterval) { clearInterval(lvInterval); lvInterval = null; }
+    canonCameraRefs.forEach((ref) => {
+        if (ref) { try { EdsRelease(ref); } catch (_) {} }
+    });
+    activeCamera = null;
+    canonCameraRefs = [null, null];
+    canonNeedsReinit = true;
+    io.emit('camera-watchdog-status', { connected: false, reason: alasan });
+}
+
+const callbackStatusKamera = koffi.register((inEvent, inEventData, inContext) => {
+    if (inEvent === 0x00000303 && activeCamera) {
+        // Kamera memberi tahu akan masuk Auto Power Off -> cegah tidur!
+        try { EdsSendCommand(activeCamera, kEdsCameraCommand_ExtendShutDownTimer, 0); } catch (_) {}
+    } else if (inEvent === 0x00000301) {
+        // Kamera mati atau kabel USB terlepas -> tunda 50ms agar aman di luar thread DLL
+        setTimeout(() => tanganiKameraPutus('Kamera mati / kabel USB terlepas'), 50);
+    }
+    return 0;
+}, koffi.pointer(EdsStateEventHandler));
+
+// Keep-Alive setiap 30 detik agar kamera Canon tidak pernah Auto Power Off saat idle
+setInterval(() => {
+    if (isEdsdkAvailable && activeCamera && lvInterval === null) {
+        try {
+            const err = EdsSendCommand(activeCamera, kEdsCameraCommand_ExtendShutDownTimer, 0);
+            if (err === 0x00000007 || err === 0x00000061 || err === 0x00002003) {
+                tanganiKameraPutus(`Keep-alive gagal (0x${err.toString(16)})`);
+            }
+        } catch (_) {}
+    }
+}, 30000);
 
 function hubungkanKamera(forceReinit = false, targetSlot = null) {
     if (!isEdsdkAvailable) {
@@ -618,6 +846,10 @@ try { EdsSendStatusCommand(cam[0], 1, 0); } catch (_) {}
 
                         // Daftarkan callback transfer foto, set SaveTo = Host (2), dan lapor kapasitas disk PC
                         EdsSetObjectEventHandler(cam[0], 0x0200, callbackPenarikFoto, null);
+                        if (typeof EdsSetCameraStateEventHandler === 'function') {
+    EdsSetCameraStateEventHandler(cam[0], 0x00000300, callbackStatusKamera, null);
+}
+try { EdsSendCommand(cam[0], kEdsCameraCommand_ExtendShutDownTimer, 0); } catch (_) {}
                         const saveTo = Buffer.alloc(4); saveTo.writeUInt32LE(2, 0);
                         EdsSetPropertyData(cam[0], 0x0000000b, 0, 4, saveTo);
                         const kapasitasPC = { numberOfFreeClusters: 0x7FFFFFFF, bytesPerSector: 512, reset: 1 };
@@ -658,18 +890,21 @@ const MAX_LIVE_FRAMES = 50;
 function startLiveView() {
     if (lvInterval || !activeCamera) return;
 
-    // Nyalakan Evf_Mode jika belum aktif, lalu set Output = 3 (PC + Layar Monitor Kamera)
     const evfModeOn = Buffer.alloc(4); evfModeOn.writeUInt32LE(1, 0);
-    const devicePcAndLcd = Buffer.alloc(4); devicePcAndLcd.writeUInt32LE(3, 0);
+  const devicePcAndLcd = Buffer.alloc(4); devicePcAndLcd.writeUInt32LE(3, 0);
+  const devicePcOnly = Buffer.alloc(4); devicePcOnly.writeUInt32LE(2, 0);
 
-    const aktifkanOutputEvf = (sisaCoba = 4) => {
-        if (!activeCamera) return;
-        EdsSetPropertyData(activeCamera, 0x00000501, 0, 4, evfModeOn);
-        const err = EdsSetPropertyData(activeCamera, 0x00000500, 0, 4, devicePcAndLcd);
-        if (err !== 0 && sisaCoba > 0) {
-            setTimeout(() => aktifkanOutputEvf(sisaCoba - 1), 150);
-        }
-    };
+  const aktifkanOutputEvf = (sisaCoba = 4) => {
+      if (!activeCamera) return;
+      EdsSetPropertyData(activeCamera, 0x00000501, 0, 4, evfModeOn);
+      let err = EdsSetPropertyData(activeCamera, 0x00000500, 0, 4, devicePcAndLcd);
+      if (err !== 0) {
+          err = EdsSetPropertyData(activeCamera, 0x00000500, 0, 4, devicePcOnly);
+      }
+      if (err !== 0 && sisaCoba > 0) {
+          setTimeout(() => aktifkanOutputEvf(sisaCoba - 1), 150);
+      }
+  };
     aktifkanOutputEvf();
 
     lvInterval = setInterval(() => {
@@ -681,19 +916,30 @@ function startLiveView() {
             return;
         }
 
-        if (EdsDownloadEvfImage(activeCamera, evfImage[0]) === 0) {
-            let ptr = [null], length = [0];
-            EdsGetPointer(stream[0], ptr);
-            EdsGetLength(stream[0], length);
-            if (length[0] > 0 && ptr[0]) {
-                latestLvBuffer = Buffer.from(koffi.decode(ptr[0], 'uint8', length[0]));
-                if (!global.liveViewFrames) global.liveViewFrames = [];
-                global.liveViewFrames.push(latestLvBuffer);
-                if (global.liveViewFrames.length > MAX_LIVE_FRAMES) {
-                    global.liveViewFrames.shift();
-                }
-            }
+        const dlErr = EdsDownloadEvfImage(activeCamera, evfImage[0]);
+if (dlErr === 0) {
+    lvConsecutiveFatalErr = 0;
+    let ptr = [null], length = [0];
+    EdsGetPointer(stream[0], ptr);
+    EdsGetLength(stream[0], length);
+    if (length[0] > 0 && ptr[0]) {
+        latestLvBuffer = Buffer.from(koffi.decode(ptr[0], 'uint8', length[0]));
+        if (!global.liveViewFrames) global.liveViewFrames = [];
+        global.liveViewFrames.push(latestLvBuffer);
+        if (global.liveViewFrames.length > MAX_LIVE_FRAMES) {
+            global.liveViewFrames.shift();
         }
+    }
+} else if (dlErr === 0x00000007 || dlErr === 0x00000061 || dlErr === 0x00002003 || dlErr === 0x00000080) {
+    lvConsecutiveFatalErr++;
+    if (lvConsecutiveFatalErr >= 3) {
+        EdsRelease(evfImage[0]);
+        EdsRelease(stream[0]);
+        lvConsecutiveFatalErr = 0;
+        tanganiKameraPutus(`Live View terputus (0x${dlErr.toString(16)})`);
+        return;
+    }
+}
         EdsRelease(evfImage[0]);
         EdsRelease(stream[0]);
     }, 45);
@@ -848,6 +1094,8 @@ autoUpdater.on('update-downloaded', () => {
 
 const matikanSistem = async () => {
     console.log("🛑 Mematikan mesin & membersihkan sesi latar belakang...");
+    try { stopLiveView(); } catch (_) {}
+    try { if (isEdsdkInitialized) EdsTerminateSDK(); } catch (_) {}
     matikanBotWaSafely();
     if (cfTunnelProcess) cfTunnelProcess.kill();
     exec('taskkill /f /im cloudflared.exe', () => {});
@@ -1022,6 +1270,8 @@ expressApp.post('/api/confirm-cash-payment', (req, res) => {
 expressApp.post('/api/start-session', (req, res) => {
     const { sessionId } = req.body;
     if (sessionId) {
+        global.liveFramesByPhoto = {};
+        global.lastCapturedLiveFrames = null;
         activeSessionId = sessionId;
         const sessionDir = path.join(uploadDir, activeSessionId);
         
@@ -1205,7 +1455,7 @@ expressApp.post('/api/settings', (req, res) => {
         atomicWriteJson(settingsPath, newSettings);
         const eng1 = (newSettings.global?.cameraEngine || 'canon').toLowerCase();
      const eng2 = (newSettings.global?.cameraEngine2 || '').toLowerCase();
-     const pakaiDcc = (eng1 === 'sony' || eng1 === 'nikon') || (newSettings.global?.dualCameraEnabled && (eng2 === 'sony' || eng2 === 'nikon'));
+    const pakaiDcc = (eng1 === 'sony' || eng1 === 'nikon') || (newSettings.global?.dualCameraEnabled && (eng2 === 'sony' || eng2 === 'nikon')) || canonUsingDccFallback;
      if (!pakaiDcc) {
          matikanDccDaemon();
      } else {
@@ -1523,17 +1773,17 @@ expressApp.post('/api/toggle-template', (req, res) => {
 
 expressApp.post('/api/edit-template', (req, res) => {
     try {
-        const { format, idTemplate, nama, coords } = req.body;
-       
-        let db = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
-        
+        const { format, idTemplate, nama, coords, qrSlot } = req.body;
+        let db = safeReadJson(dbPath, {});
+
         if (db[format]) {
             const templateIndex = db[format].findIndex(t => t.id === idTemplate);
             if (templateIndex !== -1) {
-                db[format][templateIndex].nama = nama;
-                db[format][templateIndex].layout.coords = coords; 
-                
-                fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
+                if (nama !== undefined) db[format][templateIndex].nama = nama;
+                if (coords !== undefined) db[format][templateIndex].layout.coords = coords;
+                if (qrSlot !== undefined) db[format][templateIndex].layout.qrSlot = qrSlot;
+
+                atomicWriteJson(dbPath, db);
                 return res.json({ success: true, message: "Template berhasil diperbarui!" });
             }
         }
@@ -2417,6 +2667,7 @@ if (isOnlineMode && typeof uploadToDrive === 'function' && parentFolderId) {
                     const uploadedUrl = await uploadToDrive(outputPath, `AIBooth_${sessionId}`, parentFolderId);
                     if (uploadedUrl) io.emit('ai-drive-ready', { sessionId, url: uploadedUrl });
                 }
+                if (uploadedUrl) simpanLinkSesi(sessionId, uploadedUrl, `/uploads/${sessionId}/${outputName}`);
             } catch (e) {}
         })();
 
@@ -2490,7 +2741,7 @@ expressApp.post('/api/generate-sportbooth', async (req, res) => {
                         if (link) finalFolderLink = link;
                         if (fs.existsSync(tempCleanPath)) try { fs.unlinkSync(tempCleanPath); } catch (_) {}
                     }
-
+                    simpanLinkSesi(lockedSessionId, finalFolderLink, savedFileUrls[0] || '');
                     io.emit('qr-ready', { sessionId: lockedSessionId, url: finalFolderLink });
                 } else {
                     const ipLokal = getLocalIP();
@@ -2624,117 +2875,165 @@ const lockedSessionId = req.body.sessionId || activeSessionId;
         const outputName = `foto_${lockedSessionId}_hasil.jpg`;
         const outputPath = path.join(sessionDir, outputName);
 
-        // 🖼️ RENDER GAMBAR FOTO JPG
-        await sharp({ create: { width: canvasFullW, height: canvasFullH, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } } })
-        .composite(komposisi)
-        .jpeg({ quality: 90, mozjpeg: true })
-        .toFile(outputPath);
         // ==========================================
-        // 2. PERSIAPAN DATA BACKGROUND (DENGAN LOCK)
+        // 2. BACA PENGATURAN DRIVE & CETAK QR DI FOTO
         // ==========================================
         const savedLiveFrames = global.liveFramesByPhoto ? Object.assign({}, global.liveFramesByPhoto) : {};
-        global.liveFramesByPhoto = {}; 
+        global.liveFramesByPhoto = {};
 
-        let isOnlineMode = true; 
-        let driveFolderMode = "per_session"; // 'per_session' atau 'single_mixed'
-        let parentFolderId = "";
-        let mixedFolderId = "";
-        let isLivePhotoOn = false;
-        let isPhotoGifOn = false;
-        let uploadRawPhotos = true;
+        const settings = safeReadJson(settingsPath, {});
+        const gSet = settings.global || {};
 
-        try {
-            const settings = safeReadJson(settingsPath, {});
-            if (settings.global) {
-             if (settings.global.cloudStorage !== undefined) isOnlineMode = settings.global.cloudStorage;
-             driveFolderMode = settings.global.driveFolderMode || "per_session";
-             if (settings.global.driveParentFolderId) parentFolderId = settings.global.driveParentFolderId.trim();
-             if (settings.global.driveMixedFolderId) mixedFolderId = settings.global.driveMixedFolderId.trim();
+        let isOnlineMode = gSet.cloudStorage !== undefined ? gSet.cloudStorage : true;
+        let driveFolderMode = gSet.driveFolderMode || "per_session";
+        let parentFolderId = (gSet.driveParentFolderId || "").trim();
+        let mixedFolderId = (gSet.driveMixedFolderId || "").trim();
 
-             const dashLive = (settings.global.livePhotoEnabled === true || settings.global.livePhotoEnabled === "true");
-             const dashGif = (settings.global.photoGifEnabled === true || settings.global.photoGifEnabled === "true");
+        const dashLive = (gSet.livePhotoEnabled === true || gSet.livePhotoEnabled === "true");
+        const dashGif = (gSet.photoGifEnabled === true || gSet.photoGifEnabled === "true");
+        let isLivePhotoOn = dashLive && (req.body.livePhoto !== false);
+        let isPhotoGifOn = dashGif && (req.body.photoGif !== false);
+        let uploadRawPhotos = gSet.uploadRawPhotos !== undefined
+            ? (gSet.uploadRawPhotos === true || gSet.uploadRawPhotos === "true")
+            : true;
 
-             isLivePhotoOn = dashLive && (req.body.livePhoto !== false);
-             isPhotoGifOn = dashGif && (req.body.photoGif !== false);
+        const now = new Date();
+        const namaBulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        const tglSingkat = `${String(now.getDate()).padStart(2, '0')}${namaBulan[now.getMonth()]}`;
+        const jamSingkat = `${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(2, '0')}`;
+        const detikSingkat = String(now.getSeconds()).padStart(2, '0');
+        const driveFolderName = `Sesi_${tglSingkat}_${jamSingkat}_${detikSingkat}`;
+        const reverseOrderKey = String(99999999 - Math.floor((Date.now() - 1735689600000) / 1000)).padStart(8, '0');
 
-             if (settings.global.uploadRawPhotos !== undefined) {
-                 uploadRawPhotos = (settings.global.uploadRawPhotos === true || settings.global.uploadRawPhotos === "true");
-             }
-         }
-        } catch (e) {}
+        const isMixedMode = (driveFolderMode === 'single_mixed');
+        const targetRootFolderId = (isMixedMode ? (mixedFolderId || parentFolderId) : (parentFolderId || mixedFolderId)).trim();
+
+        // Jika fitur "Cetak QR di Hasil Foto" aktif, siapkan link Drive SEBELUM merender gambar JPG
+        const templateQrSlot = templateData.layout?.qrSlot || null;
+        const printQrEnabled = (gSet.printQrEnabled === true) && (templateQrSlot?.enabled !== false);
+        let preCreatedFolder = null;
+        let instantDriveLink = null;
+
+        if (printQrEnabled) {
+            let qrUrlForPrint = null;
+            if (isOnlineMode && targetRootFolderId) {
+                if (isMixedMode) {
+                    qrUrlForPrint = `https://drive.google.com/drive/folders/${targetRootFolderId}`;
+                    instantDriveLink = qrUrlForPrint;
+                } else {
+                    try {
+                        preCreatedFolder = await buatSubfolderSesiDrive(driveFolderName, targetRootFolderId);
+                        if (preCreatedFolder) {
+                            qrUrlForPrint = preCreatedFolder.link;
+                            instantDriveLink = preCreatedFolder.link;
+                        }
+                    } catch (e) {
+                        console.warn("⚠️ [PRINT QR] Gagal pre-create folder Drive, fallback ke link lokal:", e.message);
+                    }
+                }
+            }
+            if (!qrUrlForPrint) {
+                qrUrlForPrint = `http://${getLocalIP()}:3000/uploads/${lockedSessionId}/${outputName}`;
+            }
+
+            try {
+                const qrLayer = await buatBufferQrOverlay(qrUrlForPrint, canvasFullW, canvasFullH, gSet, templateQrSlot);
+                komposisi.push(qrLayer);
+            } catch (qrErr) {
+                console.error("❌ [PRINT QR] Gagal menempelkan QR ke foto:", qrErr.message);
+            }
+        }
+
+        // 🖼️ RENDER GAMBAR FOTO JPG (SUDAH TERMASUK STIKER & QR JIKA AKTIF)
+        await sharp({ create: { width: canvasFullW, height: canvasFullH, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } } })
+            .composite(komposisi)
+            .jpeg({ quality: 90, mozjpeg: true })
+            .toFile(outputPath);
+
+        const localFallbackUrl = `http://${getLocalIP()}:3000/uploads/${lockedSessionId}/${outputName}`;
+        const initialLink = instantDriveLink || (isOnlineMode && targetRootFolderId ? "processing" : localFallbackUrl);
+
+        // Simpan sebagai Sesi Terakhir untuk tombol "QR Foto Terakhir" di idle.html
+        simpanSesiTerakhir({
+            sessionId: lockedSessionId,
+            fileUrl: `/uploads/${lockedSessionId}/${outputName}`,
+            driveLink: initialLink === "processing" ? localFallbackUrl : initialLink,
+            isDriveReady: Boolean(instantDriveLink),
+            createdAt: new Date().toISOString()
+        });
 
         let urlLivePhoto = isLivePhotoOn ? 'processing' : null;
-        res.json({ 
-            success: true, 
-            file: `/uploads/${lockedSessionId}/${outputName}`, 
-            driveLink: "processing", 
-            livePhoto: urlLivePhoto 
+        res.json({
+            success: true,
+            file: `/uploads/${lockedSessionId}/${outputName}`,
+            driveLink: initialLink,
+            livePhoto: urlLivePhoto
         });
 
         // =========================================================================
-        // 👻 4. BACKGROUND TASK: PENAMAAN RAPI & UPLOAD G-DRIVE (PER SESI VS CAMPUR)
+        // 👻 4. BACKGROUND TASK: PENAMAAN RAPI & UPLOAD G-DRIVE
         // =========================================================================
         (async () => {
-            const now = new Date();
-            const namaBulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-            const tglSingkat = `${String(now.getDate()).padStart(2, '0')}${namaBulan[now.getMonth()]}`;
-            const jamSingkat = `${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(2, '0')}`;
-            const detikSingkat = String(now.getSeconds()).padStart(2, '0');
-
-            // 1. Nama Folder Singkat & Jelas untuk Mode Per Sesi (Contoh: Sesi_31Okt_08-55_04)
-            const driveFolderName = `Sesi_${tglSingkat}_${jamSingkat}_${detikSingkat}`;
-
-            // 2. Kode Urut Terbalik (Reverse Timestamp) untuk Mode 1 Folder Campur:
-           const reverseOrderKey = String(99999999 - Math.floor((Date.now() - 1735689600000) / 1000)).padStart(8, '0');
-            const isMixedMode = (driveFolderMode === 'single_mixed');
-            // Jika mode campur dipilih tapi kolom mixedFolderId kosong, gunakan parentFolderId sebagai fallback agar tetap terupload!
-            const targetRootFolderId = (isMixedMode ? (mixedFolderId || parentFolderId) : (parentFolderId || mixedFolderId)).trim();
-
             let pathGif = null;
             const namaGif = `live_${lockedSessionId}.gif`;
-
             let pathPhotoGif = null;
             const namaPhotoGif = `slideshow_${lockedSessionId}.gif`;
 
-            const uploadFileWithCleanName = async (sourceFilePath, cleanNamePerSession, cleanNameMixed) => {
-    if (!fs.existsSync(sourceFilePath) || !targetRootFolderId) return null;
-    const finalUploadName = isMixedMode ? cleanNameMixed : cleanNamePerSession;
-    const sessionTempDir = path.join(tempDir, `up_${lockedSessionId}`);
-    if (!fs.existsSync(sessionTempDir)) fs.mkdirSync(sessionTempDir, { recursive: true });
-    const finalTempClean = path.join(sessionTempDir, finalUploadName);
+            const effectiveRootId = preCreatedFolder ? preCreatedFolder.id : targetRootFolderId;
 
-    try {
-        fs.copyFileSync(sourceFilePath, finalTempClean);
-        const folderArg = isMixedMode ? null : driveFolderName;
-        const link = await uploadToDrive(finalTempClean, folderArg, targetRootFolderId);
-        return link;
-    } catch (e) {
-        console.error("❌ [UPLOAD TASK ERROR]:", e.message);
-        return null;
-    } finally {
-        if (fs.existsSync(finalTempClean)) try { fs.unlinkSync(finalTempClean); } catch (_) {}
-    }
-};
+            const uploadFileWithCleanName = async (sourceFilePath, cleanNamePerSession, cleanNameMixed) => {
+                if (!fs.existsSync(sourceFilePath) || !effectiveRootId) return null;
+                const finalUploadName = isMixedMode ? cleanNameMixed : cleanNamePerSession;
+                const sessionTempDir = path.join(tempDir, `up_${lockedSessionId}`);
+                if (!fs.existsSync(sessionTempDir)) fs.mkdirSync(sessionTempDir, { recursive: true });
+                const finalTempClean = path.join(sessionTempDir, finalUploadName);
+
+                try {
+                    fs.copyFileSync(sourceFilePath, finalTempClean);
+                    const folderArg = (isMixedMode || preCreatedFolder) ? null : driveFolderName;
+                    const link = await uploadToDrive(finalTempClean, folderArg, effectiveRootId);
+                    return link;
+                } catch (e) {
+                    console.error("❌ [UPLOAD TASK ERROR]:", e.message);
+                    return null;
+                } finally {
+                    if (fs.existsSync(finalTempClean)) try { fs.unlinkSync(finalTempClean); } catch (_) {}
+                }
+            };
 
             // ---> TUGAS A: UPLOAD FOTO CETAK UTAMA & BUAT QR CODE
             const driveTask = (async () => {
-                if (isOnlineMode && typeof uploadToDrive === 'function' && targetRootFolderId) {
+                if (isOnlineMode && typeof uploadToDrive === 'function' && effectiveRootId) {
                     try {
                         const cleanMainSession = `1_Foto_Cetak_${jamSingkat}.jpg`;
                         const cleanMainMixed = `${reverseOrderKey}_${tglSingkat}_${jamSingkat}-${detikSingkat}_1_FOTO_CETAK.jpg`;
 
                         const folderLink = await uploadFileWithCleanName(outputPath, cleanMainSession, cleanMainMixed);
-                        const finalLink = folderLink || `https://drive.google.com/drive/folders/${targetRootFolderId}`;
+                        const finalLink = preCreatedFolder
+                            ? preCreatedFolder.link
+                            : (folderLink || `https://drive.google.com/drive/folders/${effectiveRootId}`);
+
+                        simpanSesiTerakhir({
+                            sessionId: lockedSessionId,
+                            fileUrl: `/uploads/${lockedSessionId}/${outputName}`,
+                            driveLink: finalLink,
+                            isDriveReady: true
+                        });
                         io.emit('qr-ready', { sessionId: lockedSessionId, url: finalLink });
                     } catch (err) {
-                        io.emit('qr-ready', { sessionId: lockedSessionId, url: `https://drive.google.com/drive/folders/${targetRootFolderId}` });
+                        const fallbackDrive = `https://drive.google.com/drive/folders/${effectiveRootId}`;
+                        simpanSesiTerakhir({
+                            sessionId: lockedSessionId,
+                            fileUrl: `/uploads/${lockedSessionId}/${outputName}`,
+                            driveLink: fallbackDrive,
+                            isDriveReady: true
+                        });
+                        io.emit('qr-ready', { sessionId: lockedSessionId, url: fallbackDrive });
                     }
                 } else {
-                    const ipLokal = getLocalIP();
-                    io.emit('qr-ready', { sessionId: lockedSessionId, url: `http://${ipLokal}:3000/uploads/${lockedSessionId}/${outputName}` });
+                    io.emit('qr-ready', { sessionId: lockedSessionId, url: localFallbackUrl });
                 }
             })();
-
             // ---> TUGAS B: FFMPEG (Merakit LIVE PHOTO)
             const gifTask = (async () => {
                 if (isLivePhotoOn && req.body.selectedPhotos && req.body.selectedPhotos.length > 0) {
@@ -3266,27 +3565,243 @@ expressApp.post('/api/setup-printer', (req, res) => {
 expressApp.get('/api/gallery', (req, res) => {
     try {
         let allFiles = [];
+        const sessionLinksMap = safeReadJson(sessionLinksPath, {});
+        const localBase = `http://${getLocalIP()}:3000`;
+        const allowedExt = ['.jpg', '.jpeg', '.png', '.gif'];
+
+        const buildItem = (relName, fullPath, sessionId, statObj) => {
+            const lower = path.basename(relName).toLowerCase();
+            const isRaw = lower.endsWith('_mentah.jpg') || lower.endsWith('_mentah.jpeg');
+            const isGif = lower.endsWith('.gif');
+            const savedDrive = sessionLinksMap[sessionId]?.driveLink || '';
+            const hasDriveLink = Boolean(savedDrive && savedDrive.startsWith('https://drive.google.com'));
+
+            return {
+                name: relName,
+                fileNameOnly: path.basename(relName),
+                sessionId,
+                url: `/uploads/${relName}`,
+                localUrl: `${localBase}/uploads/${relName}`,
+                driveLink: hasDriveLink ? savedDrive : '',
+                hasDriveLink,
+                isRaw,
+                isGif,
+                isFinal: !isRaw && !isGif,
+                mtime: statObj.mtime.getTime()
+            };
+        };
+
         const rootFiles = fs.readdirSync(uploadDir);
-        
         rootFiles.forEach(item => {
             const itemPath = path.join(uploadDir, item);
             const stat = fs.statSync(itemPath);
-            
+
             if (stat.isDirectory()) {
                 const subFiles = fs.readdirSync(itemPath);
                 subFiles.forEach(subItem => {
-                    if (subItem.toLowerCase().endsWith('.jpg') || subItem.toLowerCase().endsWith('.png')) {
-                        allFiles.push({ name: `${item}/${subItem}`, url: `/uploads/${item}/${subItem}`, mtime: fs.statSync(path.join(itemPath, subItem)).mtime.getTime() });
+                    const ext = path.extname(subItem).toLowerCase();
+                    if (allowedExt.includes(ext)) {
+                        const subPath = path.join(itemPath, subItem);
+                        const subStat = fs.statSync(subPath);
+                        if (subStat.size > 1024) {
+                            allFiles.push(buildItem(`${item}/${subItem}`, subPath, item, subStat));
+                        }
                     }
                 });
-            } else if (item.toLowerCase().endsWith('.jpg') || item.toLowerCase().endsWith('.png')) {
-                allFiles.push({ name: item, url: `/uploads/${item}`, mtime: stat.mtime.getTime() });
+            } else {
+                const ext = path.extname(item).toLowerCase();
+                if (allowedExt.includes(ext) && stat.size > 1024) {
+                    allFiles.push(buildItem(item, itemPath, 'ROOT', stat));
+                }
             }
         });
-        
+
         allFiles.sort((a, b) => b.mtime - a.mtime);
         res.json({ success: true, files: allFiles });
-    } catch (err) { res.json({ success: false, message: err.message }); }
+    } catch (err) {
+        res.json({ success: false, message: err.message, files: [] });
+    }
+});
+
+// 1. Buat 1 Folder Google Drive Bersama saat lebih dari 1 foto ditandai di Galeri
+expressApp.post('/api/gallery/create-drive-batch', async (req, res) => {
+    try {
+        const { count = 1, previewUrl = '' } = req.body || {};
+        if (typeof uploadToDrive !== 'function') {
+            return res.status(500).json({ success: false, message: 'Modul Google Drive belum siap.' });
+        }
+
+        const settings = safeReadJson(settingsPath, {});
+        const g = settings.global || {};
+        const isMixedMode = (g.driveFolderMode === 'single_mixed');
+        const parentId = (g.driveParentFolderId || '').trim();
+        const mixedId = (g.driveMixedFolderId || '').trim();
+        const targetRootId = (isMixedMode ? (mixedId || parentId) : (parentId || mixedId)).trim();
+
+        if (!targetRootId) {
+            return res.status(400).json({ success: false, message: 'ID Folder Google Drive belum disetel di Dashboard.' });
+        }
+
+        const now = new Date();
+        const namaBulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        const tgl = `${String(now.getDate()).padStart(2, '0')}${namaBulan[now.getMonth()]}`;
+        const jam = `${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(2, '0')}`;
+        const detik = String(now.getSeconds()).padStart(2, '0');
+        const folderName = `Galeri_Pilihan_${tgl}_${jam}_${detik}`;
+        const batchId = `BATCH-${Date.now()}`;
+
+        const folder = await buatSubfolderSesiDrive(folderName, targetRootId);
+        if (!folder || !folder.id) {
+            return res.status(500).json({ success: false, message: 'Gagal membuat folder Google Drive. Pastikan akun Google sudah tertaut.' });
+        }
+
+        const label = `Galeri Pilihan (${count} Foto) • ${tgl} ${jam.replace('-', ':')}`;
+        simpanLinkSesi(batchId, folder.link, previewUrl, {
+            label,
+            photoCount: count,
+            type: 'batch'
+        });
+
+        res.json({
+            success: true,
+            batchId,
+            folderId: folder.id,
+            folderName,
+            label,
+            driveLink: folder.link
+        });
+    } catch (err) {
+        console.error('❌ [CREATE DRIVE BATCH]:', err.message);
+        res.status(500).json({ success: false, message: err.message || 'Gagal membuat folder Google Drive.' });
+    }
+});
+
+// 2. Upload foto satuan ATAU masukkan ke folder bersama (customFolderId)
+expressApp.post('/api/gallery/upload-drive', async (req, res) => {
+    try {
+        const { fileName, customFolderId, customDriveLink, orderIndex } = req.body;
+        if (!fileName) return res.status(400).json({ success: false, message: 'Nama file kosong.' });
+        if (typeof uploadToDrive !== 'function') {
+            return res.status(500).json({ success: false, message: 'Modul Google Drive belum siap.' });
+        }
+
+        let relativePath = fileName.replace(/^[/\\]?uploads[/\\]/, '');
+        const targetPath = path.join(uploadDir, relativePath);
+        if (!fs.existsSync(targetPath)) {
+            return res.status(404).json({ success: false, message: 'File foto tidak ditemukan di disk.' });
+        }
+
+        const settings = safeReadJson(settingsPath, {});
+        const g = settings.global || {};
+        const isMixedMode = (g.driveFolderMode === 'single_mixed');
+        const parentId = (g.driveParentFolderId || '').trim();
+        const mixedId = (g.driveMixedFolderId || '').trim();
+        const targetRootId = (isMixedMode ? (mixedId || parentId) : (parentId || mixedId)).trim();
+
+        if (!customFolderId && !targetRootId) {
+            return res.status(400).json({ success: false, message: 'ID Folder Google Drive belum disetel di Dashboard.' });
+        }
+
+        const sessionId = relativePath.includes('/') ? relativePath.split('/')[0] : 'Galeri_' + Date.now();
+
+        if (customFolderId) {
+            const batchTmpDir = path.join(tempDir, `batch_${customFolderId}`);
+            if (!fs.existsSync(batchTmpDir)) fs.mkdirSync(batchTmpDir, { recursive: true });
+            const ext = path.extname(targetPath) || '.jpg';
+            const prefixNum = orderIndex ? String(orderIndex).padStart(2, '0') + '_' : '';
+            const cleanBatchFile = path.join(batchTmpDir, `${prefixNum}${path.basename(targetPath, ext)}${ext}`);
+
+            let uploadedUrl = null;
+            try {
+                fs.copyFileSync(targetPath, cleanBatchFile);
+                uploadedUrl = await uploadToDrive(cleanBatchFile, null, customFolderId);
+            } finally {
+                if (fs.existsSync(cleanBatchFile)) try { fs.unlinkSync(cleanBatchFile); } catch (_) {}
+                try {
+                    if (fs.existsSync(batchTmpDir) && fs.readdirSync(batchTmpDir).length === 0) {
+                        fs.rmdirSync(batchTmpDir);
+                    }
+                } catch (_) {}
+            }
+
+            const finalBatchLink = customDriveLink || uploadedUrl;
+            const existingMap = safeReadJson(sessionLinksPath, {});
+            if (!existingMap[sessionId]?.driveLink && finalBatchLink) {
+                simpanLinkSesi(sessionId, finalBatchLink, `/uploads/${relativePath}`);
+            }
+            return res.json({ success: true, driveLink: finalBatchLink });
+        }
+
+        const folderArg = isMixedMode ? null : `Galeri_${sessionId}`;
+        const uploadedUrl = await uploadToDrive(targetPath, folderArg, targetRootId);
+
+        if (!uploadedUrl) {
+            return res.status(500).json({ success: false, message: 'Gagal mendapatkan link dari Google Drive.' });
+        }
+
+        simpanLinkSesi(sessionId, uploadedUrl, `/uploads/${relativePath}`);
+        res.json({ success: true, driveLink: uploadedUrl });
+    } catch (err) {
+        console.error('❌ [GALLERY UPLOAD DRIVE]:', err.message);
+        res.status(500).json({ success: false, message: err.message || 'Gagal upload ke Google Drive.' });
+    }
+});
+
+// 3. Ambil seluruh riwayat QR Drive dari semua sesi & bulk upload
+expressApp.get('/api/qr-history', (req, res) => {
+    try {
+        const map = safeReadJson(sessionLinksPath, {});
+        const items = Object.entries(map)
+            .map(([key, val]) => ({
+                id: key,
+                sessionId: val.sessionId || key,
+                label: val.label || key,
+                driveLink: val.driveLink || '',
+                fileUrl: val.fileUrl || '',
+                photoCount: val.photoCount || 1,
+                type: val.type || (key.startsWith('BATCH-') ? 'batch' : 'session'),
+                updatedAt: val.updatedAt || 0
+            }))
+            .filter(it => it.driveLink && it.driveLink.startsWith('https://'))
+            .sort((a, b) => b.updatedAt - a.updatedAt);
+
+        let sizeKb = 0;
+        if (fs.existsSync(sessionLinksPath)) {
+            sizeKb = Math.round((fs.statSync(sessionLinksPath).size / 1024) * 10) / 10;
+        }
+
+        res.json({ success: true, total: items.length, sizeKb, items });
+    } catch (err) {
+        res.json({ success: false, total: 0, sizeKb: 0, items: [], message: err.message });
+    }
+});
+
+// 4. Hapus 1 entri riwayat QR Drive
+expressApp.delete('/api/qr-history/:id', (req, res) => {
+    try {
+        const targetId = decodeURIComponent(req.params.id || '');
+        const map = safeReadJson(sessionLinksPath, {});
+        if (map[targetId]) {
+            delete map[targetId];
+            atomicWriteJson(sessionLinksPath, map);
+        }
+        res.json({ success: true });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 5. Bersihkan seluruh riwayat QR Drive agar penyimpanan tetap ringan
+expressApp.post('/api/qr-history/clear', (req, res) => {
+    try {
+        atomicWriteJson(sessionLinksPath, {});
+        if (req.body?.clearLastSession !== false && fs.existsSync(lastSessionPath)) {
+            try { fs.unlinkSync(lastSessionPath); } catch (_) {}
+        }
+        res.json({ success: true, message: 'Semua riwayat QR Drive berhasil dibersihkan!' });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
 });
 // =======================================================
 // [BARU] ENDPOINT EXPORT KE FOLDER PICTURES (PC/LAPTOP)
@@ -3351,11 +3866,20 @@ expressApp.post('/api/delete-photos', (req, res) => {
 // =======================================================
 expressApp.post('/api/send-wa', async (req, res) => {
     let { nomorWa, linkFoto } = req.body;
-    if (!nomorWa || !linkFoto) return res.status(400).json({ success: false, message: 'Nomor WA atau link kosong!' });
+    if (!nomorWa || !linkFoto) {
+        return res.status(400).json({ success: false, message: 'Nomor WA atau link kosong!' });
+    }
 
-    let nomorFormat = nomorWa.trim().replace(/\D/g, '');
+    // Normalisasi nomor HP Indonesia dengan ketat (hilangkan simbol, perbaiki 0 / +62 / 620)
+    let nomorFormat = String(nomorWa).trim().replace(/\D/g, '');
+    if (nomorFormat.startsWith('00')) nomorFormat = nomorFormat.slice(2);
     if (nomorFormat.startsWith('0')) nomorFormat = '62' + nomorFormat.slice(1);
-    if (nomorFormat.startsWith('+62')) nomorFormat = '62' + nomorFormat.slice(3);
+    else if (nomorFormat.startsWith('8')) nomorFormat = '62' + nomorFormat;
+    if (nomorFormat.startsWith('620')) nomorFormat = '62' + nomorFormat.slice(3);
+
+    if (nomorFormat.length < 10 || nomorFormat.length > 15) {
+        return res.status(400).json({ success: false, message: 'Format nomor WhatsApp tidak valid!' });
+    }
 
     try {
         if (!waClient || waBotStatus !== 'READY') {
@@ -3365,18 +3889,34 @@ expressApp.post('/api/send-wa', async (req, res) => {
             return res.status(500).json({ success: false, message: 'Bot WA belum terhubung. Silakan scan QR di Dashboard.' });
         }
 
-        const targetJid = `${nomorFormat}@s.whatsapp.net`;
-        let finalJid = targetJid;
+        const cleanJid = (j) => {
+            if (!j || typeof j !== 'string') return '';
+            const [userPart, domainPart] = j.split('@');
+            if (!userPart || !domainPart) return '';
+            return `${userPart.split(':')[0]}@${domainPart}`;
+        };
 
+        const pnJid = `${nomorFormat}@s.whatsapp.net`;
+        const jidCandidates = [];
+
+        // Cek pendaftaran nomor memakai digit bersih (bukan @s.whatsapp.net)
         try {
-            const [check] = await waClient.onWhatsApp(targetJid);
-            if (!check || !check.exists) {
+            const lookupRes = await Promise.race([
+                waClient.onWhatsApp(nomorFormat),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('Lookup timeout')), 8000))
+            ]);
+            const check = Array.isArray(lookupRes) ? lookupRes[0] : null;
+            if (check && check.exists === false) {
                 return res.status(400).json({ success: false, message: 'Nomor tidak terdaftar di WhatsApp!' });
             }
-            finalJid = check.jid || targetJid;
+            if (check?.jid) jidCandidates.push(cleanJid(check.jid));
+            if (check?.lid) jidCandidates.push(cleanJid(check.lid));
         } catch (lookupErr) {
-            console.warn("⚠️ [WA] Lewati verifikasi nomor, kirim langsung ke:", targetJid);
+            console.warn("⚠️ [WA] Lewati lookup onWhatsApp:", lookupErr.message);
         }
+
+        jidCandidates.push(pnJid);
+        const uniqueJids = [...new Set(jidCandidates.filter(Boolean))];
 
         let customPesan = "Halo dari Lacasaphoto! 📸\n\nTerima kasih sudah berfoto ria bersama kami. Berikut link foto kamu:\n\n🔗 {link}";
         try {
@@ -3384,15 +3924,38 @@ expressApp.post('/api/send-wa', async (req, res) => {
                 const settings = safeReadJson(settingsPath, {});
                 if (settings.waMessage) customPesan = settings.waMessage;
             }
-        } catch (e) {}
+        } catch (_) {}
 
         const pesanAkhir = customPesan.replace('{link}', linkFoto);
-        await waClient.sendMessage(finalJid, { text: pesanAkhir });
 
-        console.log(`✅ [WA BAILEYS] Pesan terkirim ke ${finalJid}`);
+        const kirimKeJid = (jidTarget) => Promise.race([
+            waClient.sendMessage(jidTarget, { text: pesanAkhir, linkPreview: null }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout koneksi WhatsApp')), 12000))
+        ]);
+
+        let lastErr = null;
+        let sentJid = null;
+
+        for (const jidTarget of uniqueJids) {
+            try {
+                await kirimKeJid(jidTarget);
+                sentJid = jidTarget;
+                break;
+            } catch (errTry) {
+                lastErr = errTry;
+                console.warn(`⚠️ [WA] Gagal kirim ke ${jidTarget}:`, errTry.message);
+                await new Promise(r => setTimeout(r, 800));
+            }
+        }
+
+        if (!sentJid) throw lastErr || new Error('Gagal mengirim pesan WhatsApp.');
+
+        console.log(`✅ [WA BAILEYS] Pesan terkirim ke ${sentJid}`);
         return res.json({ success: true, message: 'Pesan WhatsApp berhasil dikirim!' });
     } catch (error) {
-        console.error("❌ Error Kirim WA:", error);
+        const detail = error?.data ? ` (${JSON.stringify(error.data)})` : '';
+        console.error("❌ Error Kirim WA:", error?.stack || error?.message || error);
+        tulisLogCrash('WA_SEND_ERROR', `${error?.message || error}${detail}`);
         res.status(500).json({ success: false, message: `Sistem WA: ${error.message}` });
     }
 });
@@ -3507,10 +4070,10 @@ async function cekKetidaksesuaianKamera() {
     return latestCameraMismatch;
 }
 
-// Jalankan pengecekan 2 detik setelah server menyala (kamera dicolok sebelum app dibuka)
-// dan setiap 6 detik (kamera dicolok di tengah-tengah saat app sudah berjalan)
-setTimeout(cekKetidaksesuaianKamera, 2000);
-setInterval(cekKetidaksesuaianKamera, 6000);
+setTimeout(cekKetidaksesuaianKamera, 3000);
+setInterval(() => {
+    if (!activeEvent) cekKetidaksesuaianKamera();
+}, 25000);
 // =======================================================
 // 11.5 📊 API STATUS DASHBOARD & ANALITIK (SUPPORT MULTI-MERK)
 // =======================================================
@@ -4485,19 +5048,19 @@ setInterval(() => {
         const engine = cfg?.global?.cameraEngine || 'canon';
 
         if (engine === 'canon') {
-            if (!activeCamera) {
-                let camList = [null];
-                if (isEdsdkInitialized && EdsGetCameraList(camList) === 0) {
-                    let cnt = [0];
-                    EdsGetChildCount(camList[0], cnt);
-                    EdsRelease(camList[0]);
-                    if (cnt[0] > 0) {
-                        console.log("🔌 [WATCHDOG] Kamera Canon terdeteksi menyala kembali! Menyambungkan otomatis...");
-                        hubungkanKamera();
-                        io.emit('camera-watchdog-status', { connected: true });
-                    } else {
-                        io.emit('camera-watchdog-status', { connected: false });
+            if (!activeCamera && !canonUsingDccFallback) {
+                const perluReinit = canonNeedsReinit;
+                canonNeedsReinit = false; // Re-init cukup 1x setelah putus, jangan tiap 5 detik
+                const berhasil = hubungkanKamera(perluReinit);
+                if (berhasil) {
+                    console.log("🔌 [WATCHDOG] Kamera Canon tersambung kembali secara otomatis!");
+                    io.emit('camera-watchdog-status', { connected: true });
+                    if (wasLvActiveBeforeDisconnect) {
+                        wasLvActiveBeforeDisconnect = false;
+                        setTimeout(() => startLiveView(), 400);
                     }
+                } else {
+                    io.emit('camera-watchdog-status', { connected: false });
                 }
             } else {
                 io.emit('camera-watchdog-status', { connected: true });
@@ -4517,20 +5080,24 @@ electronApp.on('render-process-gone', (event, webContents, details) => {
 // =======================================================
 const APP_CHANGELOG = [
     {
-        title: "Setup Printer 1-Klik & Dual Printer (4R + A4 Newspaper)",
-        desc: "Pengaturan kertas langsung dari Dashboard, Tes Cetak kalibrasi otomatis, dan cetak bergantian paralel 2 printer."
+        title: "Editor Posisi QR Drive per Template & Kelola Template Cepat",
+        desc: "Tempelkan QR Google Drive langsung di kertas foto dengan posisi drag & resize, warna, latar transparan, dan opasitas per template (Upload & Edit), serta tombol 1-klik Tampilkan/Sembunyikan Semua Template."
     },
     {
-        title: "Google Drive Mode Aman & Auto-Folder",
-        desc: "Login bebas peringatan tidak aman, otomatis membuat folder siap pakai, serta status Cloud otomatis mengikuti tier."
+        title: "Gallery Manager Baru, Bulk Upload 1 Folder & Riwayat QR",
+        desc: "Akses cepat Galeri dari Event Manager, filter Hasil/RAW/GIF, tombol QR & Kirim WA ulang di tiap foto, bulk upload beberapa foto ke 1 folder Drive yang sama, serta menu Riwayat QR lengkap dengan pembersih data."
     },
     {
-        title: "Deteksi Kamera Eksternal Real-Time & Pre-Launch Check",
-        desc: "Peringatan otomatis jika kamera USB tidak sesuai pengaturan dan pemeriksaan kesiapan Printer/G-Drive sebelum Launch."
+        title: "Anti Lupa Scan QR & Tombol Hubungi Admin di Layar Idle",
+        desc: "Pop-up pengaman di tombol Selesai & Keluar, tombol QR Foto Terakhir, serta tombol Hubungi Admin (QR WhatsApp + pesan otomatis) bergaya netral agar menyatu dengan tema custom."
     },
     {
-        title: "Tata Letak Topbar/Sidebar, Toggle Panduan Pose & Fullscreen",
-        desc: "Pilihan navigasi Dashboard fleksibel, opsi tampil/sembunyi video pose, serta tombol Layar Penuh di Event Manager."
+        title: "Auto-Print 1 Lembar & Proteksi Cetak Extra Berbayar",
+        desc: "Opsi cetak otomatis 1 lembar di akhir sesi, kunci anti klik ganda pada event berbayar, serta input jumlah lembar ekstra otomatis dengan tagihan QRIS."
+    },
+    {
+        title: "Peningkatan Stabilitas Sistem, Kamera Canon & Bot WhatsApp",
+        desc: "Optimalisasi memori anti force-close, anti-sleep & auto-reconnect USB kamera Canon, serta pembaruan mesin Bot WhatsApp agar lebih stabil di tengah event."
     }
 ];
 
@@ -4547,5 +5114,15 @@ expressApp.get('/api/app-info', (req, res) => {
 server.listen(3000, '0.0.0.0', () => {
     console.log("🚀 Server Photobooth Lacasaphoto siap dieksekusi di Port 3000!");
 });
-process.on('uncaughtException', (err) => console.error('❌ [ANTI-CRASH] Uncaught Exception ditahan:', err.message));
-process.on('unhandledRejection', (reason) => console.error('⚠️ [ANTI-CRASH] Unhandled Rejection ditahan:', reason));
+electronApp.on('child-process-gone', (event, details) => {
+    tulisLogCrash('CHILD_PROCESS_GONE', `${details.type} - ${details.reason}`);
+});
+process.on('uncaughtException', (err) => {
+    console.error('❌ [ANTI-CRASH] Uncaught Exception ditahan:', err.message);
+    tulisLogCrash('UNCAUGHT_EXCEPTION', err.stack || err.message);
+});
+process.on('unhandledRejection', (reason) => {
+    const msg = reason?.stack || String(reason);
+    console.error('⚠️ [ANTI-CRASH] Unhandled Rejection ditahan:', msg);
+    tulisLogCrash('UNHANDLED_REJECTION', msg);
+});

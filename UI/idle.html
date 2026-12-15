@@ -6,7 +6,7 @@
     <title>Lacasabooth.id - Tap to Start</title>
     <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/assets/theme.css">
-    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <style>
         :root {
             --brand-pink: #f7a8b8;
@@ -198,15 +198,77 @@
             100% { transform: scale(1.04); }
         }
 
-        /* --- TOMBOL ADMIN (CLEAN PILL) --- */
+        /* --- TOMBOL KEMBALI KE ADMIN (MINIMALIS & TIDAK MENGGANGGU TAMU) --- */
         .btn-admin {
-            position: absolute; top: 22px; right: 25px; z-index: 50;
-            background: rgba(255, 255, 255, 0.85); border: 2px solid #e2e8f0; color: var(--brand-dark);
-            padding: 8px 18px; border-radius: 50px; font-family: 'Fredoka', sans-serif;
-            font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: 0.2s; 
-            backdrop-filter: blur(8px); box-shadow: 0 6px 15px rgba(0,0,0,0.05);
+            position: fixed; top: 20px; right: 22px; z-index: 60;
+            background: rgba(255, 255, 255, 0.72); border: 1.5px solid rgba(66, 70, 77, 0.14);
+            color: var(--brand-dark); height: 42px; padding: 0 14px; border-radius: 50px;
+            font-family: 'Fredoka', sans-serif; font-size: 0.85rem; font-weight: 600;
+            cursor: pointer; transition: all 0.25s ease; backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+            display: inline-flex; align-items: center; gap: 7px; opacity: 0.62;
         }
-        .btn-admin:hover { background: var(--brand-pink-soft); border-color: var(--brand-pink); color: #be185d; transform: translateY(-2px); }
+        .btn-admin svg { width: 17px; height: 17px; flex-shrink: 0; }
+        .btn-admin:hover {
+            opacity: 1; background: #ffffff; border-color: var(--brand-pink);
+            color: #be185d; transform: translateY(-2px);
+            box-shadow: 0 10px 24px rgba(247, 168, 184, 0.28);
+        }
+        /* --- TOMBOL POJOK BAWAH (GAYA FROSTED GLASS NETRAL — BLEND DI SEMUA TEMA) --- */
+        .btn-last-qr,
+        .btn-contact-admin {
+            position: fixed; bottom: 22px; z-index: 60;
+            display: none; align-items: center; gap: 8px;
+            background: rgba(255, 255, 255, 0.76);
+            color: #1e293b;
+            border: 1.5px solid rgba(15, 23, 42, 0.14);
+            height: 42px; padding: 0 16px; border-radius: 50px;
+            font-family: 'Fredoka', sans-serif; font-size: 0.86rem; font-weight: 600;
+            cursor: pointer; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            box-shadow: 0 6px 20px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+            transition: all 0.22s ease; opacity: 0.80;
+        }
+        .btn-last-qr { left: 22px; }
+        .btn-contact-admin { right: 22px; }
+        .btn-last-qr svg,
+        .btn-contact-admin svg {
+            width: 16px; height: 16px; flex-shrink: 0; opacity: 0.82;
+        }
+        .btn-last-qr:hover,
+        .btn-contact-admin:hover {
+            opacity: 1;
+            background: rgba(255, 255, 255, 0.96);
+            border-color: rgba(15, 23, 42, 0.30);
+            color: #0f172a;
+            transform: translateY(-2px);
+            box-shadow: 0 10px 26px rgba(15, 23, 42, 0.15);
+        }
+
+        /* --- MODAL NETRAL ELEGAN (HUBUNGI ADMIN & QR SESI TERAKHIR) --- */
+        #contactAdminModal,
+        #lastQrModal {
+            display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(15, 23, 42, 0.62); z-index: 9999998; justify-content: center;
+            align-items: center; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+        }
+        .contact-modal-box,
+        .last-qr-box {
+            background: rgba(255, 255, 255, 0.97); padding: 28px; border-radius: 28px;
+            border: 1.5px solid rgba(15, 23, 42, 0.10);
+            box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+            text-align: center; width: 92%; animation: pop 0.22s ease;
+        }
+        .contact-modal-box { max-width: 370px; }
+        .last-qr-box { max-width: 470px; }
+        .contact-qr-frame {
+            background: #f8fafc; padding: 14px; border-radius: 20px;
+            border: 1.5px dashed #cbd5e1; display: inline-flex; align-items: center;
+            justify-content: center; margin: 14px auto;
+        }
+        #contactAdminQrCanvas { width: 196px; height: 196px; display: flex; align-items: center; justify-content: center; }
+        #contactAdminQrCanvas img, #lastQrCodeBox img { display: none !important; }
+        #contactAdminQrCanvas canvas, #lastQrCodeBox canvas { width: 100% !important; height: 100% !important; display: block !important; }
+        #lastQrCodeBox { width: 166px; height: 166px; display: flex; align-items: center; justify-content: center; margin: 0 auto; }
 
         #custom-ui-layer {
             position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
@@ -264,8 +326,32 @@
 </head>
 <body>
 
-    <button class="btn-admin" onclick="keluarKeAdmin(event)">⚙️ Admin</button>
+    <!-- Tombol Kembali ke Halaman Admin (Minimalis Pojok Kanan Atas) -->
+    <button type="button" class="btn-admin" onclick="keluarKeAdmin(event)" title="Kembali ke Event Manager">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            <path d="M9 12l2 2 4-4"></path>
+        </svg>
+        <span>Admin</span>
+    </button>
+    <!-- Tombol Hubungi Admin (Netral Pojok Kanan Bawah) -->
+    <button type="button" id="btn-hubungi-admin" class="btn-contact-admin" onclick="bukaModalHubungiAdmin(event)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+        </svg>
+        <span>Hubungi Admin</span>
+    </button>
 
+    <!-- Tombol Ambil QR Foto Terakhir (Netral Pojok Kiri Bawah) -->
+    <button type="button" id="btn-last-qr" class="btn-last-qr" onclick="bukaModalQrTerakhir(event)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+            <path d="M14 14h3v3h-3zM20 14h1v4h-4v-1M14 20h4"></path>
+        </svg>
+        <span>QR Foto Terakhir</span>
+    </button>
     <!-- LAPISAN CUSTOM (JIKA KLIEN UPLOAD GAMBAR/VIDEO) -->
     <div id="custom-ui-layer" onclick="mulaiSesi()"></div>
 
@@ -456,6 +542,10 @@
         let currentPin = "1234";
         let inputPinBuffer = "";
         let isDiscountEnabled = false;
+        let contactAdminEnabled = false;
+        let contactAdminWa = "";
+        let contactAdminMsg = "Halo Admin, saya butuh bantuan di mesin photobooth.";
+        let contactModalAutoCloseTimer = null;
 
         window.onload = async function() {
             const customLayer = document.getElementById('custom-ui-layer');
@@ -478,6 +568,8 @@
                 let selectedPreset = 'style-1';
 
                 if (dataSettings.global) {
+                    const showLastQr = dataSettings.global.showLastQrBtn !== false;
+                    if (showLastQr) muatSesiTerakhirIdle();
                     if (dataSettings.global.theme) {
                         document.body.className = dataSettings.global.theme;
                     }
@@ -485,6 +577,14 @@
                     currentPin = dataSettings.global.adminPin || "1234";
                     isDiscountEnabled = dataSettings.global.discountEnabled === true;
                     selectedPreset = dataSettings.global.idlePreset || 'style-1';
+                    contactAdminEnabled = dataSettings.global.contactAdminEnabled === true;
+contactAdminWa = (dataSettings.global.contactAdminWa || "").trim();
+contactAdminMsg = (dataSettings.global.contactAdminMsg || "Halo Admin, saya butuh bantuan di mesin photobooth.").trim();
+
+const btnContact = document.getElementById('btn-hubungi-admin');
+if (btnContact) {
+    btnContact.style.display = (contactAdminEnabled && contactAdminWa.length >= 8) ? 'inline-flex' : 'none';
+}
 
                     if (dataSettings.global.customIdleScreen) {
                         const fileUrl = dataSettings.global.customIdleScreen;
@@ -654,6 +754,161 @@
                 else dot.classList.remove('filled');
             });
         }
+        function bukaModalHubungiAdmin(e) {
+    if (e) e.stopPropagation();
+
+    let nomorClean = contactAdminWa.replace(/\D/g, '');
+    if (nomorClean.startsWith('0')) nomorClean = '62' + nomorClean.slice(1);
+    if (!nomorClean) return;
+
+    const waUrl = `https://wa.me/${nomorClean}?text=${encodeURIComponent(contactAdminMsg)}`;
+    const qrBox = document.getElementById('contactAdminQrCanvas');
+    const phoneBadge = document.getElementById('contactAdminPhoneBadge');
+    const modal = document.getElementById('contactAdminModal');
+
+    if (qrBox) {
+        qrBox.innerHTML = '';
+        if (typeof QRCode !== 'undefined') {
+            new QRCode(qrBox, {
+                text: waUrl,
+                width: 200,
+                height: 200,
+                colorDark: '#0f172a',
+                colorLight: '#ffffff',
+                correctLevel: QRCode.CorrectLevel.M
+            });
+        } else {
+            qrBox.innerHTML = '<p style="font-size:0.85rem; color:#ef4444;">Library QR belum termuat</p>';
+        }
+    }
+
+    if (phoneBadge) phoneBadge.innerText = `📱 +${nomorClean}`;
+    if (modal) modal.style.display = 'flex';
+
+    // Otomatis tutup setelah 60 detik agar layar kembali ke Idle jika tamu lupa menutup
+    if (contactModalAutoCloseTimer) clearTimeout(contactModalAutoCloseTimer);
+    contactModalAutoCloseTimer = setTimeout(() => tutupModalHubungiAdmin(), 60000);
+}
+let cachedLastSession = null;
+let lastQrAutoCloseTimer = null;
+
+async function muatSesiTerakhirIdle() {
+    try {
+        const res = await fetch('/api/last-session?t=' + Date.now());
+        const data = await res.json();
+        const btn = document.getElementById('btn-last-qr');
+        if (data.success && data.session && data.session.driveLink) {
+            cachedLastSession = data.session;
+            if (btn) btn.style.display = 'inline-flex';
+        } else if (btn) {
+            btn.style.display = 'none';
+        }
+    } catch (_) {}
+}
+
+async function bukaModalQrTerakhir(e) {
+    if (e) e.stopPropagation();
+    await muatSesiTerakhirIdle();
+    if (!cachedLastSession) return;
+
+    document.getElementById('lastQrThumb').src = cachedLastSession.fileUrl + '?t=' + Date.now();
+    const qrBox = document.getElementById('lastQrCodeBox');
+    qrBox.innerHTML = '';
+    if (typeof QRCode !== 'undefined') {
+        new QRCode(qrBox, {
+            text: cachedLastSession.driveLink,
+            width: 168,
+            height: 168,
+            colorDark: '#1e293b',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.M
+        });
+    }
+
+    const waInp = document.getElementById('lastQrWaInput');
+    const waStatus = document.getElementById('lastQrWaStatus');
+    if (waInp) waInp.value = '';
+    if (waStatus) waStatus.style.display = 'none';
+    toggleLastQrNumpad(false);
+
+    document.getElementById('lastQrModal').style.display = 'flex';
+    if (lastQrAutoCloseTimer) clearTimeout(lastQrAutoCloseTimer);
+    lastQrAutoCloseTimer = setTimeout(() => tutupModalQrTerakhir(), 60000);
+}
+
+function tutupModalQrTerakhir(e) {
+    if (e) e.stopPropagation();
+    if (lastQrAutoCloseTimer) { clearTimeout(lastQrAutoCloseTimer); lastQrAutoCloseTimer = null; }
+    const modal = document.getElementById('lastQrModal');
+    if (modal) modal.style.display = 'none';
+}
+
+function toggleLastQrNumpad(show) {
+    const np = document.getElementById('lastQrNumpad');
+    if (np) np.style.display = show ? 'grid' : 'none';
+}
+
+function ketikWaTerakhir(val) {
+    const inp = document.getElementById('lastQrWaInput');
+    if (!inp) return;
+    if (val === 'del') inp.value = inp.value.slice(0, -1);
+    else if (inp.value.length < 15) inp.value += val;
+}
+
+async function kirimWaSesiTerakhir() {
+    const inp = document.getElementById('lastQrWaInput');
+    const btn = document.getElementById('btnLastQrSendWa');
+    const status = document.getElementById('lastQrWaStatus');
+    if (!inp || !cachedLastSession) return;
+
+    const nomor = inp.value.trim();
+    if (nomor.length < 10) {
+        status.style.display = 'block';
+        status.style.color = '#ef4444';
+        status.innerText = '⚠️ Masukkan nomor WhatsApp minimal 10 angka.';
+        return;
+    }
+
+    btn.disabled = true;
+    btn.innerText = '⏳...';
+    status.style.display = 'none';
+
+    try {
+        const res = await fetch('/api/send-wa', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nomorWa: nomor, linkFoto: cachedLastSession.driveLink })
+        });
+        const data = await res.json();
+        status.style.display = 'block';
+        if (data.success) {
+            status.style.color = '#10b981';
+            status.innerText = '✅ Link foto berhasil dikirim ke WhatsApp!';
+            inp.value = '';
+            toggleLastQrNumpad(false);
+        } else {
+            status.style.color = '#ef4444';
+            status.innerText = '❌ ' + (data.message || 'Gagal kirim WA.');
+        }
+    } catch (_) {
+        status.style.display = 'block';
+        status.style.color = '#ef4444';
+        status.innerText = '❌ Gangguan jaringan saat mengirim WA.';
+    } finally {
+        btn.disabled = false;
+        btn.innerText = '📤 Kirim';
+    }
+}
+
+function tutupModalHubungiAdmin(e) {
+    if (e) e.stopPropagation();
+    if (contactModalAutoCloseTimer) {
+        clearTimeout(contactModalAutoCloseTimer);
+        contactModalAutoCloseTimer = null;
+    }
+    const modal = document.getElementById('contactAdminModal');
+    if (modal) modal.style.display = 'none';
+}
     </script>
 
     <!-- MODAL PIN NUMPAD -->
@@ -711,5 +966,70 @@
             </div>
         </div>
     </div>
+    <!-- MODAL QR WHATSAPP HUBUNGI ADMIN -->
+    <div id="contactAdminModal" onclick="tutupModalHubungiAdmin(event)">
+        <div class="contact-modal-box" onclick="event.stopPropagation()">
+            <div style="font-size: 2.4rem; line-height: 1; margin-bottom: 6px;">💬</div>
+            <h2 style="font-family: 'Fredoka', sans-serif; font-size: 1.75rem; color: var(--brand-dark); margin: 0 0 6px 0;">Hubungi Admin</h2>
+            <p style="margin: 0; font-size: 0.9rem; color: var(--brand-muted); line-height: 1.4;">
+                Scan QR di bawah menggunakan kamera HP atau WhatsApp untuk langsung chat Admin.
+            </p>
+
+            <div class="contact-qr-frame">
+                <div id="contactAdminQrCanvas"></div>
+            </div>
+
+            <div id="contactAdminPhoneBadge" style="display: inline-block; background: #ecfdf5; color: #047857; border: 1.5px solid #a7f3d0; padding: 5px 16px; border-radius: 50px; font-weight: 700; font-size: 0.92rem; margin-bottom: 18px;"></div>
+
+            <button type="button" onclick="tutupModalHubungiAdmin(event)" style="width: 100%; background: linear-gradient(135deg, #34d399, #10b981); color: #ffffff; border: none; padding: 13px 20px; border-radius: 50px; font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 1rem; cursor: pointer; box-shadow: 0 8px 18px rgba(16, 185, 129, 0.28);">
+                Tutup ✕
+            </button>
+        </div>
+    </div>
+    <!-- MODAL QR SESI TERAKHIR (JIKA TAMU LUPA SCAN / TERLANJUR KELUAR) -->
+ <div id="lastQrModal" onclick="tutupModalQrTerakhir(event)">
+     <div class="last-qr-box" onclick="event.stopPropagation()">
+         <h2 style="font-family: 'Fredoka', sans-serif; font-size: 1.65rem; color: var(--brand-dark); margin: 0 0 4px 0;">QR Foto Terakhir 📱</h2>
+         <p id="lastQrSubtitle" style="margin: 0 0 14px 0; font-size: 0.85rem; color: var(--brand-muted);">Scan QR di bawah untuk mengunduh hasil foto terakhir.</p>
+
+         <div style="display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; margin-bottom: 14px;">
+             <div style="width: 118px; height: 174px; border-radius: 14px; border: 2px solid #e9d5ff; overflow: hidden; background: #f8fafc; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
+                 <img id="lastQrThumb" src="" alt="Foto Terakhir" style="width: 100%; height: 100%; object-fit: contain;">
+             </div>
+             <div style="background: #faf5ff; padding: 12px; border-radius: 20px; border: 2px dashed #c084fc;">
+                 <div id="lastQrCodeBox"></div>
+             </div>
+         </div>
+
+         <!-- Kirim Ulang Link via WhatsApp -->
+         <div style="background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 18px; padding: 10px 12px; margin-bottom: 14px;">
+             <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+                 <input type="text" id="lastQrWaInput" readonly placeholder="Ketik no. WA (0812...)" onclick="toggleLastQrNumpad(true)"
+                     style="flex: 1; padding: 9px 12px; border-radius: 12px; border: 2px solid #86efac; background: #fff; font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 0.92rem; color: #0f172a; outline: none; cursor: pointer;">
+                 <button type="button" id="btnLastQrSendWa" onclick="kirimWaSesiTerakhir()"
+                     style="background: linear-gradient(135deg, #34d399, #10b981); color: #fff; border: none; border-radius: 12px; padding: 0 16px; font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 0.9rem; cursor: pointer;">📤 Kirim</button>
+             </div>
+             <div id="lastQrNumpad" style="display: none; grid-template-columns: repeat(4, 1fr); gap: 6px;">
+                 <button type="button" class="btn-numpad" style="padding: 7px 0; font-size: 1rem;" onclick="ketikWaTerakhir('1')">1</button>
+                 <button type="button" class="btn-numpad" style="padding: 7px 0; font-size: 1rem;" onclick="ketikWaTerakhir('2')">2</button>
+                 <button type="button" class="btn-numpad" style="padding: 7px 0; font-size: 1rem;" onclick="ketikWaTerakhir('3')">3</button>
+                 <button type="button" class="btn-numpad special" style="padding: 7px 0; background: #fee2e2; color: #ef4444;" onclick="ketikWaTerakhir('del')">⌫</button>
+                 <button type="button" class="btn-numpad" style="padding: 7px 0; font-size: 1rem;" onclick="ketikWaTerakhir('4')">4</button>
+                 <button type="button" class="btn-numpad" style="padding: 7px 0; font-size: 1rem;" onclick="ketikWaTerakhir('5')">5</button>
+                 <button type="button" class="btn-numpad" style="padding: 7px 0; font-size: 1rem;" onclick="ketikWaTerakhir('6')">6</button>
+                 <button type="button" class="btn-numpad" style="padding: 7px 0; font-size: 1rem;" onclick="ketikWaTerakhir('0')">0</button>
+                 <button type="button" class="btn-numpad" style="padding: 7px 0; font-size: 1rem;" onclick="ketikWaTerakhir('7')">7</button>
+                 <button type="button" class="btn-numpad" style="padding: 7px 0; font-size: 1rem;" onclick="ketikWaTerakhir('8')">8</button>
+                 <button type="button" class="btn-numpad" style="padding: 7px 0; font-size: 1rem;" onclick="ketikWaTerakhir('9')">9</button>
+                 <button type="button" class="btn-numpad special" style="padding: 7px 0; background: #dcfce7; color: #15803d;" onclick="toggleLastQrNumpad(false)">OK</button>
+             </div>
+             <div id="lastQrWaStatus" style="font-size: 0.78rem; font-weight: 700; margin-top: 6px; display: none;"></div>
+         </div>
+
+         <button type="button" onclick="tutupModalQrTerakhir(event)" style="width: 100%; background: linear-gradient(135deg, #c084fc, #9333ea); color: #fff; border: none; padding: 12px 20px; border-radius: 50px; font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 1rem; cursor: pointer;">
+             Tutup ✕
+         </button>
+     </div>
+ </div>
 </body>
 </html>

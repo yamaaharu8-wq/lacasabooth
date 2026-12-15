@@ -482,13 +482,25 @@
             <div id="right-action-col" style="display: flex; align-items: center; justify-content: center; height: 100%;">
                 <div class="action-card-symmetric">
                     
-                    <div style="display: flex; flex-direction: column; gap: 10px; width: 100%; flex-shrink: 0;">
+                    <div style="display: flex; flex-direction: column; gap: 8px; width: 100%; flex-shrink: 0;">
+                        <div id="badge-info-cetak" style="display: none; background: #ecfdf5; color: #047857; border: 1.5px solid #6ee7b7; border-radius: 12px; padding: 6px 10px; font-size: 0.78rem; font-weight: 700; text-align: center; line-height: 1.3;"></div>
+
                         <div class="jumlah-kontrol">
-                            <button class="btn-jumlah" onclick="ubahJumlahCetak(-1)">-</button>
-                            <span id="label-jumlah-cetak">1 Lembar</span>
-                            <button class="btn-jumlah" onclick="ubahJumlahCetak(1)">+</button>
+                            <button type="button" class="btn-jumlah" onclick="ubahJumlahCetak(-1)">-</button>
+                            <div style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                                <input type="number" id="input-jumlah-cetak" min="1" max="10" value="1" inputmode="numeric"
+                                    oninput="ubahJumlahCetakDariInput(this.value)"
+                                    onblur="validasiInputJumlahCetak(this)"
+                                    onclick="this.select()"
+                                    style="width: 48px; text-align: center; font-weight: 700; font-size: 1.05rem; color: #1e293b; border: 1.5px solid #f5d0dc; border-radius: 10px; padding: 3px 4px; background: #ffffff; outline: none; font-family: 'Fredoka', sans-serif;">
+                                <span id="label-satuan-cetak" style="flex: none; font-weight: 700; font-size: 0.9rem; color: #64748b;">Lembar</span>
+                            </div>
+                            <button type="button" class="btn-jumlah" onclick="ubahJumlahCetak(1)">+</button>
                         </div>
-                        <button id="btn-action-cetak" onclick="prosesCetakFinal()" class="btn-aksi btn-pastel-yellow">
+
+                        <div id="info-harga-extra-lembar" style="display: none; font-size: 0.78rem; font-weight: 700; color: #9e4261; text-align: center;"></div>
+
+                        <button type="button" id="btn-action-cetak" onclick="prosesCetakFinal()" class="btn-aksi btn-pastel-yellow">
                             <span style="display:flex; align-items:center; gap:8px; margin: 0 auto;">🖨️ Cetak (1 Lembar)</span>
                             <span style="font-size: 1.2rem;">›</span>
                         </button>
@@ -518,10 +530,10 @@
                         </div>
                     </div>
 
-                    <button onclick="akhiriSesiDanKembali()" class="btn-aksi btn-pastel-red">
-                        <span style="display:flex; align-items:center; gap:8px; margin: 0 auto;">Selesai & Keluar 👋</span>
-                        <span style="font-size: 1.2rem;">›</span>
-                    </button>
+                    <button type="button" onclick="konfirmasiKeluarSesi()" class="btn-aksi btn-pastel-red">
+    <span style="display:flex; align-items:center; gap:8px; margin: 0 auto;">Selesai & Keluar 👋</span>
+    <span style="font-size: 1.2rem;">›</span>
+</button>
 
                 </div>
             </div>
@@ -586,7 +598,11 @@
         let isMirror = true; let isPortrait = false; let settingKecerahanLV = 100; let settingCountdownCollage = 5; let indexFotoSaatIni = 1; let fotoTerpilih = []; 
         let tempFotoMentahBaru = {}; let namaFileTerbaruToCetak = ""; let efekTerpilihServer = "none"; let settingFlashWorkaround = true; 
         let settingMaxRetake = 3; let retakeCounts = []; let isEventBerbayar = false; let hargaExtraCetakPerLembar = 15000; 
-        let jumlahCetakDipilih = 1; let isLiveViewRunning = false; let sisaWaktuSesi = 300; let intervalTimerSesi = null; let timeoutIdleAkhir = null; 
+        let jumlahCetakDipilih = 1; let settingAutoPrintFinal = false;
+let jatahCetakUtamaTerpakai = false;
+let isPrintingNow = false;
+let autoPrintTriggeredThisSession = false; 
+let isLiveViewRunning = false; let sisaWaktuSesi = 300; let intervalTimerSesi = null; let timeoutIdleAkhir = null; 
         let currentSessionId = 'COL-' + Date.now();
         let currentCustomOffsets = {};
         let intervalCekPembayaranExtra = null; 
@@ -708,6 +724,7 @@ if (!showPose && poseVid) poseVid.pause();
                 if (dataSet.global?.mirrorCamera !== undefined) isMirror = dataSet.global.mirrorCamera;
                 if (dataSet.global?.cameraOrientation === 'portrait') isPortrait = true; else isPortrait = false;
                 terapkanVisualKamera();
+                settingAutoPrintFinal = (dataSet.global?.autoPrintFinal === true || dataSet.global?.autoPrintFinal === "true");
                 
                 // --- PERBAIKAN PENENTUAN HARGA EXTRA CETAK ---
                 // Kita cek tipe QRIS-nya dulu dari dataQris, lalu ambil harga ekstranya yang sesuai
@@ -1345,29 +1362,17 @@ function inisialisasiTabFormat() {
                 new QRCode(qrContainer, { text: linkGoogleDriveUnik, width: 105, height: 105, colorDark : "#1e293b", colorLight : "#ffffff" });
             }
             
-            jumlahCetakDipilih = 1; updateUIJumlahCetak();
+            siapkanStatusCetakAkhir();
         }
 
-        function ubahJumlahCetak(nilai) { let num = jumlahCetakDipilih + nilai; if (num < 1) num = 1; if (num > 10) num = 10; jumlahCetakDipilih = num; updateUIJumlahCetak(); }
-        function updateUIJumlahCetak() { 
-            document.getElementById('label-jumlah-cetak').innerText = jumlahCetakDipilih + " Lembar"; 
-            const btnAction = document.getElementById('btn-action-cetak'); 
-            if (isEventBerbayar && jumlahCetakDipilih > 1) { 
-                let biayaTambahan = (jumlahCetakDipilih - 1) * hargaExtraCetakPerLembar; 
-                btnAction.innerHTML = `<span style="display:flex; align-items:center; gap:8px; margin: 0 auto;">💳 Bayar Extra (Rp ${biayaTambahan.toLocaleString('id-ID')})</span><span style="font-size: 1.2rem;">›</span>`; 
-                btnAction.className = "btn-aksi btn-pastel-red"; 
-            } else { 
-                btnAction.innerHTML = `<span style="display:flex; align-items:center; gap:8px; margin: 0 auto;">🖨️ Cetak (${jumlahCetakDipilih} Lembar)</span><span style="font-size: 1.2rem;">›</span>`; 
-                btnAction.className = "btn-aksi btn-pastel-yellow"; 
-            } 
-        }
+        const PRINT_MODE = 'collage';              // Ubah sesuai file: 'collage' | 'photobox' | 'newspaper'
+        const PRINT_SIZE = '4R';                   // Ubah jadi 'A4' khusus di newspaper.html
+        const EXTRA_MODAL_ID = 'paymentModalOverlay'; // Ubah jadi 'modalPaymentExtraPastel' khusus di newspaper.html
 
-       const EXTRA_MODAL_ID = 'paymentModalOverlay'; // Di newspaper.html ganti jadi: 'modalPaymentExtraPastel'
         let isExtraPaymentDynamic = false;
         let currentExtraOrderId = null;
         let extraPaymentCompleted = false;
 
-        // Tangkap sinyal lunas instan dari Webhook Cloudflare/Payment Gateway
         if (typeof socket !== 'undefined') {
             socket.on('payment-success', (data) => {
                 if (currentExtraOrderId && data && data.orderId === currentExtraOrderId) {
@@ -1376,17 +1381,139 @@ function inisialisasiTabFormat() {
             });
         }
 
+        function siapkanStatusCetakAkhir() {
+            jatahCetakUtamaTerpakai = false;
+            isPrintingNow = false;
+            autoPrintTriggeredThisSession = false;
+            jumlahCetakDipilih = 1;
+
+            const inp = document.getElementById('input-jumlah-cetak');
+            if (inp) inp.value = 1;
+
+            const badgeInfo = document.getElementById('badge-info-cetak');
+
+            if (settingAutoPrintFinal && !autoPrintTriggeredThisSession) {
+                autoPrintTriggeredThisSession = true;
+                jatahCetakUtamaTerpakai = true; // Jatah 1 lembar utama langsung terpakai otomatis
+                if (badgeInfo) {
+                    badgeInfo.innerHTML = '✅ 1 lembar utama sedang dicetak otomatis!';
+                    badgeInfo.style.display = 'block';
+                }
+                updateUIJumlahCetak();
+                // Kirim 1 lembar otomatis ke printer tanpa perlu klik
+                jalankanPerintahCetakKePrinter(1, true);
+            } else {
+                if (badgeInfo) badgeInfo.style.display = 'none';
+                updateUIJumlahCetak();
+            }
+        }
+
+        function ubahJumlahCetak(nilai) {
+            if (isPrintingNow) return;
+            let num = (parseInt(jumlahCetakDipilih) || 1) + nilai;
+            if (num < 1) num = 1;
+            if (num > 10) num = 10;
+            jumlahCetakDipilih = num;
+            const inp = document.getElementById('input-jumlah-cetak');
+            if (inp) inp.value = num;
+            updateUIJumlahCetak();
+        }
+
+        function ubahJumlahCetakDariInput(val) {
+            if (isPrintingNow) return;
+            let num = parseInt(val);
+            if (isNaN(num)) return;
+            if (num < 1) num = 1;
+            if (num > 10) num = 10;
+            jumlahCetakDipilih = num;
+            updateUIJumlahCetak();
+        }
+
+        function validasiInputJumlahCetak(el) {
+            let num = parseInt(el.value);
+            if (isNaN(num) || num < 1) num = 1;
+            if (num > 10) num = 10;
+            el.value = num;
+            jumlahCetakDipilih = num;
+            updateUIJumlahCetak();
+        }
+
+        function hitungTagihanExtra() {
+            if (!isEventBerbayar) return { lembarBerbayar: 0, totalBiaya: 0 };
+            // Jika jatah 1 lembar utama sudah terpakai (sudah cetak / auto-print ON), SEMUA lembar ekstra berbayar
+            const lembarBerbayar = jatahCetakUtamaTerpakai
+                ? jumlahCetakDipilih
+                : Math.max(0, jumlahCetakDipilih - 1);
+            return {
+                lembarBerbayar,
+                totalBiaya: lembarBerbayar * hargaExtraCetakPerLembar
+            };
+        }
+
+        function updateUIJumlahCetak() {
+            const inp = document.getElementById('input-jumlah-cetak');
+            if (inp && document.activeElement !== inp) inp.value = jumlahCetakDipilih;
+
+            const btnAction = document.getElementById('btn-action-cetak');
+            const infoHarga = document.getElementById('info-harga-extra-lembar');
+            const satuanLbl = document.getElementById('label-satuan-cetak');
+
+            if (satuanLbl) satuanLbl.innerText = jatahCetakUtamaTerpakai ? 'Lbr Extra' : 'Lembar';
+
+            if (infoHarga) {
+                if (isEventBerbayar) {
+                    infoHarga.innerText = `💰 Cetak Extra: Rp ${hargaExtraCetakPerLembar.toLocaleString('id-ID')} / lembar`;
+                    infoHarga.style.display = 'block';
+                } else {
+                    infoHarga.style.display = 'none';
+                }
+            }
+
+            if (!btnAction || isPrintingNow) return;
+            btnAction.style.background = '';
+            btnAction.style.opacity = '1';
+
+            const { lembarBerbayar, totalBiaya } = hitungTagihanExtra();
+
+            if (isEventBerbayar && totalBiaya > 0) {
+                const labelJudul = jatahCetakUtamaTerpakai
+                    ? `💳 Cetak Extra (${jumlahCetakDipilih} Lbr • Rp ${totalBiaya.toLocaleString('id-ID')})`
+                    : `💳 Bayar Extra Rp ${totalBiaya.toLocaleString('id-ID')} (${jumlahCetakDipilih} Lbr)`;
+                btnAction.innerHTML = `<span style="display:flex; align-items:center; gap:6px; margin: 0 auto; font-size:0.92rem;">${labelJudul}</span><span style="font-size: 1.1rem;">›</span>`;
+                btnAction.className = "btn-aksi btn-pastel-red";
+            } else {
+                const labelGratis = jatahCetakUtamaTerpakai
+                    ? `🖨️ Cetak Extra (${jumlahCetakDipilih} Lembar)`
+                    : `🖨️ Cetak (${jumlahCetakDipilih} Lembar)`;
+                btnAction.innerHTML = `<span style="display:flex; align-items:center; gap:8px; margin: 0 auto;">${labelGratis}</span><span style="font-size: 1.2rem;">›</span>`;
+                btnAction.className = "btn-aksi btn-pastel-yellow";
+            }
+        }
+
         async function prosesCetakFinal() {
-            if (isEventBerbayar && jumlahCetakDipilih > 1) {
-                const biayaTambahan = (jumlahCetakDipilih - 1) * hargaExtraCetakPerLembar;
-                document.getElementById('payment-text-info').innerHTML = `Silakan selesaikan pembayaran untuk <b>${jumlahCetakDipilih - 1} lembar tambahan</b> sebesar <br><b style="font-size:1.8rem; color:var(--ink);">Rp ${biayaTambahan.toLocaleString('id-ID')}</b>`;
+            // Proteksi keras anti klik ganda / spam tombol
+            if (isPrintingNow) return;
+
+            const inp = document.getElementById('input-jumlah-cetak');
+            if (inp) validasiInputJumlahCetak(inp);
+
+            const { lembarBerbayar, totalBiaya } = hitungTagihanExtra();
+
+            // JALUR BERBAYAR (CETAK EXTRA): Wajib munculkan QRIS dengan rincian nominal per lembar
+            if (isEventBerbayar && totalBiaya > 0) {
+                const infoJatah = jatahCetakUtamaTerpakai
+                    ? `Tambahan <b>${lembarBerbayar} lembar extra</b>`
+                    : `<b>${lembarBerbayar} lembar tambahan</b> (1 lembar pertama termasuk sesi)`;
+
+                document.getElementById('payment-text-info').innerHTML =
+                    `${infoJatah} &times; <b>Rp ${hargaExtraCetakPerLembar.toLocaleString('id-ID')}/lembar</b><br>` +
+                    `<b style="font-size:1.85rem; color:var(--ink);">Total: Rp ${totalBiaya.toLocaleString('id-ID')}</b>`;
 
                 const qrisImg = document.getElementById('qris-image-preview');
                 const btnSudahBayar = document.getElementById('btn-sudah-bayar-qris');
                 const btnTunai = document.getElementById('btn-tunai-extra');
                 const statusDinamis = document.getElementById('status-menunggu-qris-dinamis');
 
-                // Kunci semua tombol cetak sejak awal sebelum status QRIS selesai dimuat
                 isExtraPaymentDynamic = true;
                 currentExtraOrderId = null;
                 extraPaymentCompleted = false;
@@ -1421,14 +1548,12 @@ function inisialisasiTabFormat() {
                             }
                         }
                         if (btnSudahBayar) { btnSudahBayar.style.display = 'flex'; btnSudahBayar.disabled = false; }
-                        document.getElementById('payment-text-info').innerHTML += `<br><span style="font-size:0.9rem; color:#666;">(Harap klik "Sudah Bayar" setelah berhasil transfer)</span>`;
+                        document.getElementById('payment-text-info').innerHTML += `<br><span style="font-size:0.85rem; color:#666;">(Klik "Sudah Bayar" setelah berhasil transfer)</span>`;
                     } else {
-                        // MODE QRIS DINAMIS: Tombol "Sudah Bayar" disembunyikan permanen
                         isExtraPaymentDynamic = true;
                         if (btnSudahBayar) { btnSudahBayar.style.display = 'none'; btnSudahBayar.disabled = true; }
-                        // if (btnTunai) btnTunai.style.display = 'none'; // Hapus '//' di depan jika ingin menyembunyikan tombol Tunai juga
 
-                        const response = await fetch(`/api/payment/qris-dynamic?amount=${biayaTambahan}`);
+                        const response = await fetch(`/api/payment/qris-dynamic?amount=${totalBiaya}`);
                         const data = await response.json();
 
                         if (data.success) {
@@ -1452,7 +1577,12 @@ function inisialisasiTabFormat() {
                     setTimeout(() => { batalkanPaymentExtra(); }, 3000);
                 }
             } else {
-                jalankanPerintahCetakKePrinter();
+                // JATAH 1 LEMBAR UTAMA (BELUM TERPAKAI) ATAU EVENT GRATIS
+                if (isEventBerbayar) {
+                    // Kunci langsung sebelum request agar tidak bisa klik cetak 2x gratis!
+                    jatahCetakUtamaTerpakai = true;
+                }
+                jalankanPerintahCetakKePrinter(jumlahCetakDipilih, false);
             }
         }
 
@@ -1501,26 +1631,80 @@ function inisialisasiTabFormat() {
         function batalkanPaymentExtra() {
             if (intervalCekPembayaranExtra) clearInterval(intervalCekPembayaranExtra);
             currentExtraOrderId = null;
-            document.getElementById(EXTRA_MODAL_ID).style.display = 'none';
+            const modalEl = document.getElementById(EXTRA_MODAL_ID);
+            if (modalEl) modalEl.style.display = 'none';
             window.removeEventListener('keydown', validasiAdminKeyListener);
         }
 
-        // Khusus tombol manual "Sudah Bayar" — DIBLOKIR total jika mode Dinamis!
         function konfirmasiBayarManualStatis() {
             if (isExtraPaymentDynamic) return;
             selesaikanPembayaranExtra();
         }
 
-        // Fungsi tunggal pengeksekusi cetak setelah pembayaran terverifikasi (anti-double print)
         function selesaikanPembayaranExtra() {
             if (extraPaymentCompleted) return;
             extraPaymentCompleted = true;
+            jatahCetakUtamaTerpakai = true; // Kunci jatah utama setelah transaksi extra pertama selesai
             batalkanPaymentExtra();
-            jalankanPerintahCetakKePrinter();
+            jalankanPerintahCetakKePrinter(jumlahCetakDipilih, false);
         }
-        async function jalankanPerintahCetakKePrinter() {
-            if (!namaFileTerbaruToCetak) return; const btn = document.getElementById('btn-action-cetak'); btn.disabled = true; btn.innerText = `⏳ Mengirim (${jumlahCetakDipilih}x)...`; btn.style.opacity = '0.5';
-            try { for(let i = 0; i < jumlahCetakDipilih; i++) { await fetch('/api/print', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ fileName: namaFileTerbaruToCetak, mode: 'collage' }) }); await new Promise(r => setTimeout(r, 800)); } btn.innerText = `✅ ${jumlahCetakDipilih} Lembar Dikirim`; btn.style.background = "var(--green)"; btn.style.opacity = '1'; setTimeout(() => { btn.disabled = false; updateUIJumlahCetak(); }, 3000); } catch (e) { btn.disabled = false; updateUIJumlahCetak(); btn.style.opacity = '1'; alert("Gagal mencetak!"); }
+
+        async function jalankanPerintahCetakKePrinter(jumlahTarget = jumlahCetakDipilih, isAutoPrint = false) {
+            if (!namaFileTerbaruToCetak || isPrintingNow) return;
+            isPrintingNow = true;
+
+            const btn = document.getElementById('btn-action-cetak');
+            const badgeInfo = document.getElementById('badge-info-cetak');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerText = isAutoPrint ? '⏳ Auto-Print (1 Lembar)...' : `⏳ Mengirim (${jumlahTarget}x)...`;
+                btn.style.opacity = '0.6';
+            }
+
+            try {
+                for (let i = 0; i < jumlahTarget; i++) {
+                    const resPrint = await fetch('/api/print', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            fileName: namaFileTerbaruToCetak,
+                            mode: PRINT_MODE,
+                            size: PRINT_SIZE
+                        })
+                    });
+                    if (!resPrint.ok) throw new Error('Printer gagal merespon.');
+                    if (i < jumlahTarget - 1) await new Promise(r => setTimeout(r, 800));
+                }
+
+                if (badgeInfo && isEventBerbayar) {
+                    badgeInfo.innerHTML = isAutoPrint
+                        ? '✅ 1 lembar utama otomatis dicetak! Butuh tambahan? Klik Cetak Extra.'
+                        : `✅ ${jumlahTarget} lembar berhasil dikirim ke printer!`;
+                    badgeInfo.style.display = 'block';
+                }
+
+                if (btn) {
+                    btn.innerText = `✅ ${jumlahTarget} Lembar Dikirim`;
+                    btn.style.background = '#10b981';
+                    btn.style.opacity = '1';
+                }
+
+                // Reset input kembali ke 1 untuk persiapan Cetak Extra berikutnya
+                jumlahCetakDipilih = 1;
+                const inp = document.getElementById('input-jumlah-cetak');
+                if (inp) inp.value = 1;
+
+                setTimeout(() => {
+                    isPrintingNow = false;
+                    if (btn) btn.disabled = false;
+                    updateUIJumlahCetak();
+                }, 2500);
+            } catch (e) {
+                isPrintingNow = false;
+                if (btn) btn.disabled = false;
+                updateUIJumlahCetak();
+                alert("❌ Gagal mencetak! Pastikan printer sudah dipilih di Dashboard.");
+            }
         }
 
         async function kirimFotoKeWA() {
@@ -2646,6 +2830,150 @@ if (typeof activeCameraMode !== 'undefined') {
     sinkronKonfigurasiDualKamera();
     setInterval(ensureToolbarAndEffectsInjected, 350);
 })();
+</script>
+<!-- ✨ PERBAIKAN PRESISI KARTU KANAN PANEL AKHIR (AUTO-PRINT & BERBAYAR) -->
+<style id="fix-action-card-layout">
+    /* Warna fallback agar tombol cetak tidak pernah putih polos di mode mana pun */
+    .btn-pastel-yellow {
+        background: linear-gradient(135deg, #ec9ab5, #db7093) !important;
+        color: #ffffff !important;
+        border: none !important;
+        box-shadow: 0 6px 14px rgba(219, 112, 147, 0.28) !important;
+    }
+
+    /* Rampingkan padding & gap kartu kanan agar semua isi muat sempurna di dalam border */
+    .action-card-symmetric {
+        padding: 14px 16px !important;
+        gap: 8px !important;
+        overflow: hidden !important;
+        justify-content: space-between !important;
+    }
+
+    /* Blok atas (Badge Status + Input Angka + Info Harga + Tombol Cetak) */
+    .action-card-symmetric > div:first-child {
+        gap: 6px !important;
+        width: 100% !important;
+        flex-shrink: 0 !important;
+    }
+
+    #badge-info-cetak {
+        padding: 5px 10px !important;
+        font-size: 0.72rem !important;
+        line-height: 1.25 !important;
+        border-radius: 10px !important;
+        margin: 0 !important;
+    }
+
+    .action-card-symmetric .jumlah-kontrol {
+        height: 38px !important;
+        padding: 0 4px !important;
+    }
+
+    .action-card-symmetric .btn-jumlah {
+        width: 36px !important;
+        font-size: 1.25rem !important;
+    }
+
+    #input-jumlah-cetak {
+        width: 44px !important;
+        height: 28px !important;
+        font-size: 0.95rem !important;
+        padding: 2px 4px !important;
+    }
+
+    #info-harga-extra-lembar {
+        font-size: 0.73rem !important;
+        line-height: 1.15 !important;
+        margin: -1px 0 !important;
+    }
+
+    .action-card-symmetric .btn-aksi {
+        padding: 9px 14px !important;
+        font-size: 0.9rem !important;
+        line-height: 1.2 !important;
+    }
+
+    /* Blok tengah (QR Code + WhatsApp) fleksibel & otomatis menyesuaikan sisa ruang */
+    .action-card-symmetric .qr-dashed-inner {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        padding: 10px 12px !important;
+        gap: 5px !important;
+        overflow: hidden !important;
+        justify-content: center !important;
+    }
+
+    .action-card-symmetric #qrCodeContainer {
+        width: clamp(82px, 14vh, 118px) !important;
+        height: clamp(82px, 14vh, 118px) !important;
+    }
+
+    .action-card-symmetric #inputWA {
+        padding: 8px 12px !important;
+        font-size: 0.88rem !important;
+        height: 38px !important;
+    }
+
+    .action-card-symmetric #btnKirimWA {
+        padding: 0 14px !important;
+        height: 38px !important;
+        font-size: 0.88rem !important;
+    }
+
+    /* Pastikan tetap proporsional di layar potret */
+    @media (max-width: 950px), (orientation: portrait) {
+        .action-card-symmetric {
+            max-height: none !important;
+            padding: 12px 14px !important;
+            gap: 8px 12px !important;
+        }
+        .action-card-symmetric #qrCodeContainer {
+            width: 78px !important;
+            height: 78px !important;
+        }
+    }
+</style>
+<!-- 🛡️ MODAL PENGAMAN ANTI-KEPENCET SELESAI & KELUAR -->
+<div id="confirmExitSessionModal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(30, 41, 59, 0.72); z-index: 999999999; justify-content: center; align-items: center; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);">
+    <div style="background: #ffffff; padding: 30px 28px; border-radius: 30px; border: 2.5px solid #f5d0dc; box-shadow: 0 24px 50px rgba(0, 0, 0, 0.22); text-align: center; width: 90%; max-width: 400px; font-family: 'Fredoka', sans-serif;">
+        <div id="exit-modal-icon" style="font-size: 3rem; margin-bottom: 6px;">📱</div>
+        <h2 id="exit-modal-title" style="margin: 0 0 8px 0; font-size: 1.6rem; color: #1e293b;">Sudah Scan QR / Kirim WA?</h2>
+        <p id="exit-modal-desc" style="margin: 0 0 22px 0; font-size: 0.92rem; color: #64748b; line-height: 1.45;">
+            Pastikan kamu sudah scan QR atau mengirim link foto ke WhatsApp sebelum mengakhiri sesi ini.
+        </p>
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+            <button type="button" onclick="document.getElementById('confirmExitSessionModal').style.display='none'"
+                style="width: 100%; background: linear-gradient(135deg, #34d399, #10b981); color: #ffffff; border: none; padding: 13px 18px; border-radius: 50px; font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 1rem; cursor: pointer; box-shadow: 0 8px 18px rgba(16, 185, 129, 0.28);">
+                ‹ Belum, Kembali ke Foto
+            </button>
+            <button type="button" onclick="window.location.href='/idle.html'"
+                style="width: 100%; background: #f1f5f9; color: #475569; border: 2px solid #e2e8f0; padding: 11px 18px; border-radius: 50px; font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 0.95rem; cursor: pointer;">
+                Sudah, Selesai & Keluar ›
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    function konfirmasiKeluarSesi() {
+        const modal = document.getElementById('confirmExitSessionModal');
+        const icon = document.getElementById('exit-modal-icon');
+        const title = document.getElementById('exit-modal-title');
+        const desc = document.getElementById('exit-modal-desc');
+        if (!modal) { window.location.href = '/idle.html'; return; }
+
+        const masihLoadingQr = (typeof linkGoogleDriveUnik !== 'undefined' && linkGoogleDriveUnik === 'processing');
+        if (masihLoadingQr) {
+            icon.innerText = '⏳';
+            title.innerText = 'QR Masih Disiapkan!';
+            desc.innerHTML = 'Link Google Drive sedang dibuat. Tunggu beberapa detik lagi supaya kamu bisa <b>scan QR</b> sebelum keluar.';
+        } else {
+            icon.innerText = '📱';
+            title.innerText = 'Sudah Scan QR / Kirim WA?';
+            desc.innerHTML = 'Pastikan kamu sudah <b>scan QR</b> atau <b>kirim link ke WhatsApp</b> sebelum mengakhiri sesi ini.';
+        }
+        modal.style.display = 'flex';
+    }
 </script>
 </body>
 </html>

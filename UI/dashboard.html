@@ -213,8 +213,9 @@
             box-shadow: 0 20px 50px rgba(219, 112, 147, 0.22);
         }
         /* === EDITOR TEMPLATE (SEJAJAR KIRI KANAN) === */
-        .editor-row { display: grid; grid-template-columns: 1fr 1fr; gap: 25px; align-items: start; margin-bottom: 20px; }
-        @media (max-width: 900px) { .editor-row { grid-template-columns: 1fr; } }
+        .editor-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 25px; align-items: start; margin-bottom: 20px; }
+        .editor-row > * { min-width: 0; }
+        @media (max-width: 900px) { .editor-row { grid-template-columns: minmax(0, 1fr); } }
         .menu-toggle { display: none; position: fixed; top: 20px; left: 20px; z-index: 200; background: var(--paper-white); border: var(--doodle-border); font-size: 1.5rem; padding: 5px 10px; border-radius: 10px; cursor: pointer; box-shadow: 3px 3px 0px var(--ink); }
 
         /* === MAIN CONTENT === */
@@ -300,7 +301,7 @@
             box-shadow: 0 0 0 2px #10b981, 0 0 12px rgba(16, 185, 129, 0.65) !important;
         }
         .ve-resize-handle {
-            position: absolute; right: -6px; bottom: -6px; width: 18px; height: 18px;
+            position: absolute; right: 0; bottom: 0; width: 18px; height: 18px;
             background: var(--yellow); border: 2px solid var(--ink); border-radius: 5px;
             cursor: nwse-resize; z-index: 25; box-shadow: 1px 1px 3px rgba(0,0,0,0.35);
             touch-action: none;
@@ -322,6 +323,82 @@
             background: #ec4899; z-index: 95; pointer-events: none;
             display: none; box-shadow: 0 0 6px rgba(236, 72, 153, 0.8);
         }
+        /* === KOTAK QR INTERAKTIF DI VISUAL EDITOR TEMPLATE === */
+        .ve-qr-slot {
+            position: absolute;
+            z-index: 30;
+            cursor: move;
+            box-sizing: border-box;
+            border: 2px dashed #0ea5e9;
+            border-radius: 6px;
+            user-select: none;
+            touch-action: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(14, 165, 233, 0.25);
+        }
+        .ve-qr-visual {
+            width: 100%;
+            height: 100%;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            box-sizing: border-box;
+        }
+        .ve-qr-label {
+            position: absolute;
+            top: -21px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #0ea5e9;
+            color: #ffffff;
+            font-size: 0.66rem;
+            font-weight: 700;
+            padding: 1px 7px;
+            border-radius: 8px;
+            white-space: nowrap;
+            pointer-events: none;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+        }
+        .ve-qr-resize-handle {
+            position: absolute;
+            right: 0;
+            bottom: 0;
+            width: 16px;
+            height: 16px;
+            background: #0ea5e9;
+            border: 2px solid #ffffff;
+            border-radius: 4px;
+            cursor: nwse-resize;
+            z-index: 35;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+            touch-action: none;
+        }
+        .qr-panel-box {
+            margin-top: 14px;
+            padding: 13px;
+            border-radius: 14px;
+            background: #f0f9ff;
+            border: 2px dashed #0ea5e9;
+        }
+        .qr-corner-btn {
+            flex: 1 1 85px;
+            white-space: nowrap;
+            padding: 5px 6px;
+            border-radius: 8px;
+            border: 1.5px solid #bae6fd;
+            background: #ffffff;
+            color: #0369a1;
+            font-weight: 700;
+            font-size: 0.74rem;
+            cursor: pointer;
+            transition: 0.15s;
+        }
+        .qr-corner-btn:hover { background: #0ea5e9; color: #ffffff; border-color: #0ea5e9; }
+
         .mode-btn { flex: 1; padding: 12px; font-size: 1.1rem; font-weight: 700; border-radius: 15px; cursor: pointer; transition: 0.2s; border: 3px solid var(--ink); text-align: center; }
         .mode-btn.active { background: var(--blue); box-shadow: 4px 4px 0px var(--ink); transform: translateY(-2px); }
         .mode-btn.inactive { background: var(--bg-color); color: #666; border-color: #ccc; }
@@ -469,6 +546,27 @@
         <button type="button" class="btn-primary" style="background: var(--ink); color: white; width: 100%; margin-top: 15px;" onclick="simpanPengaturan()">💾 Simpan Setelan PIN</button>
     </div>
 </div>
+<!-- KOTAK PENGATURAN TOMBOL HUBUNGI ADMIN (LAYAR IDLE) -->
+            <div class="card" style="margin-bottom: 25px; border: 3px solid var(--ink); background: var(--green);">
+                <div class="card-header" style="border-bottom-color: var(--ink);">💬 Tombol Hubungi Admin (Layar Idle)</div>
+                <div class="form-group" style="background: rgba(255,255,255,0.85); padding: 15px; border-radius: 12px; border: 2px dashed var(--ink); margin-bottom: 0;">
+                    <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: bold; color: var(--ink); margin-bottom: 0;">
+                        <input type="checkbox" id="sys-contactAdminEnabled" style="width: 20px; height: 20px; accent-color: #10b981; cursor: pointer;" onchange="toggleContactAdminInput()">
+                        Tampilkan tombol "Hubungi Admin" (QR WhatsApp) di layar Touch to Start
+                    </label>
+
+                    <div id="contact-admin-container" style="display: none; margin-top: 15px; border-top: 1.5px dashed #cbd5e1; padding-top: 14px;">
+                        <div class="form-group">
+                            <label style="font-size: 0.9rem;">Nomor WhatsApp Admin (Contoh: 081234567890)</label>
+                            <input type="text" id="sys-contactAdminWa" placeholder="0812xxxxxxxx" style="font-weight: 700; background: var(--paper-white);" oninput="this.value = this.value.replace(/[^0-9+]/g, '')">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label style="font-size: 0.9rem;">Pesan Otomatis Saat Tamu Scan QR</label>
+                            <textarea id="sys-contactAdminMsg" rows="3" placeholder="Halo Admin, saya butuh bantuan di mesin photobooth." style="background: var(--paper-white);"></textarea>
+                        </div>
+                    </div>
+                </div>
+            </div>
             <div class="card" style="margin-top: 25px; background: #fee2e2; border: 3px solid #ef4444; box-shadow: 6px 6px 0px #ef4444;">
                 <div class="card-header" style="color: #ef4444; border-bottom: 2px dashed #ef4444;">⚠️ Danger Zone (Reset Sistem)</div>
                 <p style="font-size: 0.9rem; margin-bottom: 15px; font-weight: 500;">Tombol ini akan memutuskan koneksi G-Drive, Bot WhatsApp, menghapus QRIS Toko, menghapus Video Pose, mereset laporan Analitik, dan mengembalikan pengaturan ke Default.<br><br><b>Jangan khawatir:</b> Template yang sudah di-upload <b>TIDAK</b> akan terhapus.</p>
@@ -642,6 +740,16 @@
                             <li>Klik <b>🎛️ Atur Kertas</b> &rarr; pilih ukuran kertas, kualitas, &amp; Borderless &rarr; <b>OK</b>.</li>
                             <li>Klik <b>🖨️ Tes Cetak</b> untuk memastikan potongan pas.</li>
                         </ol>
+                    </div>
+                    <!-- SAKLAR AUTO-PRINT 1 LEMBAR DI AKHIR SESI -->
+                    <div class="form-group" style="background: #fef9c3; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--ink); margin-bottom: 12px;">
+                        <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; margin: 0; font-weight: 700; color: var(--ink); font-size: 0.88rem;">
+                            <span>⚡ Otomatis Cetak 1 Lembar di Akhir Sesi</span>
+                            <input type="checkbox" id="sys-autoPrintFinal" style="width: 20px; height: 20px; accent-color: #db7093; cursor: pointer;">
+                        </label>
+                        <small style="display: block; margin-top: 5px; font-size: 0.75rem; color: #475569; line-height: 1.35;">
+                            Jika aktif, panel hasil akhir langsung mencetak 1 lembar otomatis &amp; tombol cetak berubah menjadi <b>Cetak Extra</b> (wajib QRIS pada event berbayar).
+                        </small>
                     </div>
                     
                     <!-- SAKLAR ON/OFF DUAL PRINTER (2 PRINTER BERGANTIAN) -->
@@ -1025,6 +1133,16 @@
                 <div id="btn-mode-collage" class="mode-btn active" onclick="gantiModeTemplate('collage')">📸 Collage & Self Studio</div>
                 <div id="btn-mode-news" class="mode-btn inactive" onclick="gantiModeTemplate('newspaper')">📰 Newspaper Booth</div>
             </div>
+            <!-- SAKLAR UTAMA CETAK QR DI HASIL FOTO (DISATUKAN DI KELOLA TEMPLATE) -->
+         <div class="card" style="margin-bottom: 22px; background: #eefaf9; border: 3px solid var(--ink); padding: 16px 20px;">
+             <label style="display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; margin: 0; font-weight: 700; color: var(--ink); font-size: 1rem;">
+                 <span>📱 Tempelkan QR Google Drive di Hasil Cetak Foto</span>
+                 <input type="checkbox" id="sys-printQrEnabled" style="width: 24px; height: 24px; accent-color: #0f766e; cursor: pointer; flex-shrink: 0;">
+             </label>
+             <small style="display: block; margin-top: 6px; font-size: 0.8rem; color: #475569; line-height: 1.4;">
+                 Nyalakan agar QR Drive otomatis tercetak di kertas foto. Posisi, ukuran, warna, &amp; opasitas QR bisa langsung digeser dan disesuaikan per template saat <b>Upload Baru</b> maupun lewat tombol <b>✏️ Edit</b>.
+             </small>
+         </div>
 
             <div class="card" style="margin-bottom: 30px;">
                 <div class="card-header" id="judul-form-upload">📤 Tambah Template: Collage & Self Studio</div>
@@ -1089,6 +1207,7 @@
                         <div class="layout-box" style="margin-bottom: 0; height: 100%;">
                             <label style="color:var(--ink); font-weight:700; display:block; margin-bottom:15px; font-size: 1.1rem;">📐 Angka Koordinat (X, Y, W, H)</label>
                             <div id="coordContainer-upload"></div>
+                            <div id="qrControlHost-upload" style="display: none;"></div>
                         </div>
                     </div>
 
@@ -1101,8 +1220,12 @@
             </div>
 
             <div class="card" style="background: transparent; border: none; box-shadow: none; padding: 0;">
-                <div class="card-header" id="judul-list-template" style="background: var(--paper-white); padding: 15px; border-radius: 15px; border: var(--doodle-border); box-shadow: 4px 4px 0px var(--ink);">
-                    🖼️ Daftar Template Tersimpan
+                <div class="card-header" id="judul-list-template" style="background: var(--paper-white); padding: 15px; border-radius: 15px; border: var(--doodle-border); box-shadow: 4px 4px 0px var(--ink); flex-wrap: wrap; gap: 10px;">
+                    <span>🖼️ Daftar Template Tersimpan</span>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button type="button" id="btn-show-all-tpl" onclick="toggleSemuaTemplate(false, this)" style="background: #10b981; color: #ffffff; border: 2px solid var(--ink); padding: 7px 14px; border-radius: 10px; font-weight: 700; cursor: pointer; font-size: 0.82rem; font-family: 'Fredoka', sans-serif;">👁️ Tampilkan Semua</button>
+                        <button type="button" id="btn-hide-all-tpl" onclick="toggleSemuaTemplate(true, this)" style="background: #ffffff; color: var(--ink); border: 2px solid var(--ink); padding: 7px 14px; border-radius: 10px; font-weight: 700; cursor: pointer; font-size: 0.82rem; font-family: 'Fredoka', sans-serif;">🙈 Sembunyikan Semua</button>
+                    </div>
                 </div>
                 <div id="listTemplateContainer"></div>
             </div>
@@ -1285,6 +1408,20 @@
                         <input type="text" id="driveMixedFolderId" placeholder="Klik Buat Folder Baru di kanan atas" style="border-color: #16a34a;">
                         <p style="font-size: 0.76rem; color: #15803d; margin-top: 5px;">*Semua foto langsung masuk ke folder ini dengan urutan <b>Foto Terbaru Paling Atas</b> di HP klien.</p>
                     </div>
+                </div>
+            </div>
+            <!-- KARTU TOMBOL QR SESI TERAKHIR DI LAYAR IDLE -->
+            <div class="card" style="margin-top: 25px; border: 3px solid var(--ink); background: var(--paper-white);">
+                <div class="card-header" style="border-bottom-color: var(--ink);">📱 Akses Cepat QR di Layar Idle</div>
+                <div class="form-group" style="background: #eefaf9; padding: 14px; border-radius: 14px; border: 2px dashed var(--ink); margin-bottom: 0;">
+                    <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; margin: 0; font-weight: 700; color: var(--ink);">
+                        <span>🔁 Tampilkan Tombol "QR Foto Terakhir" di Layar Idle (Touch to Start)</span>
+                        <input type="checkbox" id="sys-showLastQrBtn" checked style="width: 22px; height: 22px; accent-color: #0f766e; cursor: pointer;">
+                    </label>
+                    <small style="display: block; margin-top: 6px; font-size: 0.78rem; color: #475569;">
+                        Memudahkan tamu yang lupa scan QR atau terlanjur klik Selesai untuk mengambil kembali QR sesi paling terakhir.
+                        <br><i>Ingin menempelkan QR langsung di kertas hasil cetak? Atur di menu <b>🖼️ Kelola Template</b>.</i>
+                    </small>
                 </div>
             </div>
         </div>
@@ -1682,6 +1819,12 @@
         function togglePinInput() {
     document.getElementById('pin-input-container').style.display = document.getElementById('sys-usePin').checked ? 'block' : 'none';
 }
+function toggleContactAdminInput() {
+    const box = document.getElementById('contact-admin-container');
+    const cb = document.getElementById('sys-contactAdminEnabled');
+    if (box && cb) box.style.display = cb.checked ? 'block' : 'none';
+}
+
 function toggleDualPrinterUI() {
     const isDual = document.getElementById('sys-dualPrinterEnabled')?.checked;
     const box2 = document.getElementById('box-printer-2');
@@ -2000,6 +2143,12 @@ if (dataPrinter.success && dataPrinter.printers.length > 0) {
                 document.getElementById('sys-usePin').checked = data.global?.usePin === true;
                 document.getElementById('sys-adminPin').value = data.global?.adminPin || "1234";
                 togglePinInput();
+                if (document.getElementById('sys-contactAdminEnabled')) {
+    document.getElementById('sys-contactAdminEnabled').checked = data.global?.contactAdminEnabled === true;
+    document.getElementById('sys-contactAdminWa').value = data.global?.contactAdminWa || "";
+    document.getElementById('sys-contactAdminMsg').value = data.global?.contactAdminMsg || "Halo Admin, saya butuh bantuan di mesin photobooth.";
+    toggleContactAdminInput();
+}
 
                 document.getElementById('sys-cameraEngine').value = data.global?.cameraEngine || "canon";
                 document.getElementById('sys-canonIso').value = data.global?.canonIso || "auto";
@@ -2039,6 +2188,12 @@ if (document.getElementById('driveMixedFolderId')) {
 if (document.getElementById('sys-uploadRawPhotos')) {
     document.getElementById('sys-uploadRawPhotos').value = data.global?.uploadRawPhotos !== false ? "true" : "false";
 }
+if (document.getElementById('sys-showLastQrBtn')) {
+    document.getElementById('sys-showLastQrBtn').checked = data.global?.showLastQrBtn !== false;
+}
+if (document.getElementById('sys-printQrEnabled')) {
+    document.getElementById('sys-printQrEnabled').checked = data.global?.printQrEnabled === true;
+}
                 if (document.getElementById('input-cf-token')) document.getElementById('input-cf-token').value = data.global?.cloudflareToken || "";
                 
                 if (document.getElementById('sys-extraPrintPriceStatic')) {
@@ -2068,9 +2223,15 @@ if (document.getElementById('sys-dualCameraEnabled')) {
     if (document.getElementById('sys-showPoseGuide')) {
     document.getElementById('sys-showPoseGuide').checked = data.global?.showPoseGuide !== false;
 }
+if (document.getElementById('sys-autoPrintFinal')) {
+    document.getElementById('sys-autoPrintFinal').checked = data.global?.autoPrintFinal === true;
+}
 perbaruiTombolLayout(data.global?.dashboardLayout || 'sidebar');
 
-                document.getElementById('wa-message-text').value = data.waMessage || "Halo dari Lacasaphoto! 📸\n\nTerima kasih sudah berfoto ria bersama kami. Berikut link foto kamu:\n\n🔗 {link}";
+               const waMsgEl = document.getElementById('wa-message-text');
+if (waMsgEl) {
+    waMsgEl.value = data.waMessage || "Halo dari Lacasaphoto! 📸\n\nTerima kasih sudah berfoto ria bersama kami. Berikut link foto kamu:\n\n🔗 {link}";
+}
 
                 const saved4R = data.global?.printer4R || localStorage.getItem('backup_printer4R') || "";
 const savedA4 = data.global?.printerA4 || localStorage.getItem('backup_printerA4') || "";
@@ -2172,6 +2333,9 @@ webcamDeviceId2: getVal('sys-webcamDeviceId2', currentData.global?.webcamDeviceI
                         takeFromRemote: getVal('sys-takeFromRemote', currentData.global?.takeFromRemote ? 'true' : 'false') === "true",
                         usePin: getCheck('sys-usePin', currentData.global?.usePin || false),
                         adminPin: getVal('sys-adminPin', currentData.global?.adminPin || '1234'),
+                        contactAdminEnabled: getCheck('sys-contactAdminEnabled', currentData.global?.contactAdminEnabled || false),
+contactAdminWa: getVal('sys-contactAdminWa', currentData.global?.contactAdminWa || ''),
+contactAdminMsg: getVal('sys-contactAdminMsg', currentData.global?.contactAdminMsg || 'Halo Admin, saya butuh bantuan di mesin photobooth.'),
                         theme: currentData.global?.theme || 'theme-pop-art',
                         customIdleScreen: currentData.global?.customIdleScreen || null,
                         extraPrintPriceStatic: parseInt(getVal('sys-extraPrintPriceStatic', currentData.global?.extraPrintPriceStatic)) || 15000,
@@ -2185,9 +2349,9 @@ webcamDeviceId2: getVal('sys-webcamDeviceId2', currentData.global?.webcamDeviceI
                         cloudStorage: ['plus', 'basic', 'prime', 'premium'].includes((window.userTier || localStorage.getItem('saas_user_tier') || 'free').toLowerCase()),
                         driveParentFolderId: getVal('driveParentFolderId', currentData.global?.driveParentFolderId || ''),
                         printer4R: document.getElementById('sys-printer4R') ? document.getElementById('sys-printer4R').value : (currentData.global?.printer4R || ''),  
-                        printerA4: document.getElementById('sys-printerA4') ? document.getElementById('sys-printerA4').value : (currentData.global?.printerA4 || ''),
                         dualPrinterEnabled: getCheck('sys-dualPrinterEnabled', currentData.global?.dualPrinterEnabled || false),
                         showPoseGuide: getCheck('sys-showPoseGuide', currentData.global?.showPoseGuide !== false),
+                        autoPrintFinal: getCheck('sys-autoPrintFinal', currentData.global?.autoPrintFinal || false),
 dashboardLayout: currentData.global?.dashboardLayout || 'sidebar',
 dualPrinterA4Enabled: getCheck('sys-dualPrinterA4Enabled', currentData.global?.dualPrinterA4Enabled || false),
 printerA4: document.getElementById('sys-printerA4') ? document.getElementById('sys-printerA4').value : (currentData.global?.printerA4 || ''),
@@ -2200,6 +2364,14 @@ discountEnabled: getVal('sys-discountEnabled', currentData.global?.discountEnabl
 idlePreset: currentData.global?.idlePreset || 'style-1',driveFolderMode: getVal('sys-driveFolderMode', currentData.global?.driveFolderMode || 'per_session'),
 driveMixedFolderId: getVal('driveMixedFolderId', currentData.global?.driveMixedFolderId || ''),
 uploadRawPhotos: getVal('sys-uploadRawPhotos', currentData.global?.uploadRawPhotos !== false ? 'true' : 'false') === "true",
+showLastQrBtn: getCheck('sys-showLastQrBtn', currentData.global?.showLastQrBtn !== false),
+printQrEnabled: getCheck('sys-printQrEnabled', currentData.global?.printQrEnabled || false),
+printQrPosition: getVal('sys-printQrPosition', currentData.global?.printQrPosition || 'bottom-right'),
+printQrColor: getVal('sys-printQrColor', currentData.global?.printQrColor || '#1e293b'),
+printQrBgColor: getVal('sys-printQrBgColor', currentData.global?.printQrBgColor || '#ffffff'),
+printQrBgTransparent: getCheck('sys-printQrBgTransparent', currentData.global?.printQrBgTransparent || false),
+printQrSizePct: parseInt(getVal('sys-printQrSizePct', currentData.global?.printQrSizePct)) || 13,
+printQrOpacity: parseInt(getVal('sys-printQrOpacity', currentData.global?.printQrOpacity)) || 90,
 webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResolution || '1080p'),
                         cloudflareToken: getVal('input-cf-token', currentData.global?.cloudflareToken || '')
                          
@@ -2357,6 +2529,9 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
 
         let lastWaQr = '';
         async function cekStatusWa() {
+            const statusText = document.getElementById('wa-status-text');
+            const qrContainer = document.getElementById('wa-qr-container');
+            if (!statusText || !qrContainer) return;
             try {
                 const res = await fetch('/api/wa-status');
                 const data = await res.json();
@@ -2386,10 +2561,13 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
                     lastWaQr = data.qr;
                 }
             } else {
-                    statusText.innerHTML = "Status: <b style='color:#6b7280;'>⏳ Menghubungkan ke WhatsApp... (Tunggu 20-30 Detik)</b>";
-                    qrContainer.innerHTML = '<div style="display:flex; flex-direction:column; align-items:center;"><div style="font-size: 3rem; color: #cbd5e1;">⏳</div><p style="font-size:0.8rem; color:#666; margin-top:10px; text-align:center;">Jika loading terlalu lama tanpa muncul QR, klik tombol <b>Reset Bot WA</b> di bawah.</p></div>';
-                    qrContainer.style.border = '3px dashed #cbd5e1';
-                }
+                const infoErr = data.lastError
+                    ? `<br><span style="color:#ef4444; font-size:0.78rem;">Detail: ${data.lastError}</span>`
+                    : '';
+                statusText.innerHTML = "Status: <b style='color:#6b7280;'>⏳ Menghubungkan ke WhatsApp... (Tunggu 20-30 Detik)</b>";
+                qrContainer.innerHTML = `<div style="display:flex; flex-direction:column; align-items:center; padding:10px;"><div style="font-size: 3rem; color: #cbd5e1;">⏳</div><p style="font-size:0.8rem; color:#666; margin-top:10px; text-align:center;">Jika loading terlalu lama tanpa muncul QR, klik tombol <b>Reset Bot WA</b> di bawah.${infoErr}</p></div>`;
+                qrContainer.style.border = '3px dashed #cbd5e1';
+            }
             } catch (e) {}
         }
 
@@ -2442,6 +2620,9 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
             document.getElementById('formTemplateUpload').reset();
             document.getElementById('ve-container-upload').style.display = 'none';
             document.getElementById('ve-hint-upload').style.display = 'none';
+            
+            const oldQrUp = document.getElementById('ve-qr-upload'); if (oldQrUp) oldQrUp.remove();
+            const hostQrUp = document.getElementById('qrControlHost-upload'); if (hostQrUp) hostQrUp.style.display = 'none';
             generateVisualEditorAndCoords('upload');
             renderTemplateListFilter(); 
         }
@@ -2632,8 +2813,385 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
 
             container.appendChild(slot);
         }
+        // ==========================================================
+        // 📱 MESIN VISUAL QR EDITOR PER TEMPLATE (DRAG, RESIZE, BLEND)
+        // ==========================================================
+        const QR_MOCK_SVG_PATH = "M1,1h7v7h-7zM2,2v5h5v-5zM3,3h3v3h-3z M13,1h7v7h-7zM14,2v5h5v-5zM15,3h3v3h-3z M1,13h7v7h-7zM2,14v5h5v-5zM3,15h3v3h-3z M10,2h2v2h-2zM10,6h2v4h-2zM2,10h4v2h-4zM8,10h2v2h-2zM12,10h4v2h-4zM18,10h2v2h-2zM10,14h2v2h-2zM14,13h2v3h-2zM18,13h2v4h-2zM12,17h4v3h-4zM17,18h3v2h-3z";
 
-        function inisialisasiVisualEditor(prefix, imageUrl = null, existingCoords = null) {
+        function buatPanelKontrolQr(prefix) {
+            const host = document.getElementById(`qrControlHost-${prefix}`);
+            if (!host) return;
+            host.style.display = 'block';
+            if (host.dataset.rendered === 'true') return;
+            host.dataset.rendered = 'true';
+
+            host.innerHTML = `
+                <div class="qr-panel-box">
+                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+                        <span style="font-weight:700; font-size:0.95rem; color:#0369a1;">📱 Posisi &amp; Gaya QR (Template Ini)</span>
+                        <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:0.8rem; font-weight:700; margin:0; color:#0f172a;">
+                            <input type="checkbox" id="${prefix}_qrEnabled" checked style="width:17px; height:17px; accent-color:#0ea5e9;" onchange="terapkanGayaQrVisual('${prefix}')">
+                            Aktifkan
+                        </label>
+                    </div>
+                    <div id="${prefix}_qrBodyControls">
+                       <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:10px;">
+                            <button type="button" class="qr-corner-btn" onclick="posisikanQrCepat('${prefix}','top-left')" title="Kiri Atas">↖ Kiri Atas</button>
+                            <button type="button" class="qr-corner-btn" onclick="posisikanQrCepat('${prefix}','top-right')" title="Kanan Atas">↗ Kanan Atas</button>
+                            <button type="button" class="qr-corner-btn" onclick="posisikanQrCepat('${prefix}','bottom-left')" title="Kiri Bawah">↙ Kiri Bwh</button>
+                            <button type="button" class="qr-corner-btn" onclick="posisikanQrCepat('${prefix}','bottom-center')" title="Tengah Bawah">⬇ Tengah</button>
+                            <button type="button" class="qr-corner-btn" onclick="posisikanQrCepat('${prefix}','bottom-right')" title="Kanan Bawah">↘ Kanan Bwh</button>
+                        </div>
+
+                        <div style="display:flex; gap:8px; margin-bottom:8px;">
+                            <div style="flex:1;">
+                                <label style="font-size:0.76rem; margin-bottom:3px;">🎨 Warna QR</label>
+                                <input type="color" id="${prefix}_qrColor" value="#1e293b" style="height:34px; padding:2px; cursor:pointer;" oninput="terapkanGayaQrVisual('${prefix}')">
+                            </div>
+                            <div style="flex:1;">
+                                <label style="font-size:0.76rem; margin-bottom:3px;">⬜ Warna Latar</label>
+                                <input type="color" id="${prefix}_qrBgColor" value="#ffffff" style="height:34px; padding:2px; cursor:pointer;" oninput="terapkanGayaQrVisual('${prefix}')">
+                            </div>
+                        </div>
+
+                        <label style="display:flex; align-items:center; gap:7px; cursor:pointer; font-size:0.8rem; font-weight:600; background:#fff; padding:7px 10px; border-radius:8px; border:1.5px solid #bae6fd; margin-bottom:8px;">
+                            <input type="checkbox" id="${prefix}_qrBgTransparent" style="width:16px; height:16px; accent-color:#0ea5e9;" onchange="terapkanGayaQrVisual('${prefix}')">
+                            Latar Transparan (langsung blend dengan template)
+                        </label>
+
+                        <div style="margin-bottom:8px;">
+                            <label style="font-size:0.78rem; margin-bottom:2px;">🌫️ Opasitas QR: <b id="${prefix}_qrOpacityVal">90%</b></label>
+                            <input type="range" id="${prefix}_qrOpacity" min="30" max="100" value="90" style="padding:0;" oninput="document.getElementById('${prefix}_qrOpacityVal').innerText = this.value + '%'; terapkanGayaQrVisual('${prefix}')">
+                        </div>
+
+                        <div style="display:flex; gap:6px; align-items:center;">
+                            <div style="flex:1;">
+                                <label style="font-size:0.72rem; margin-bottom:2px;">X (px)</label>
+                                <input type="number" id="${prefix}_qrX" style="padding:5px 7px; font-size:0.8rem;" onchange="sinkronInputQrKeVisual('${prefix}')">
+                            </div>
+                            <div style="flex:1;">
+                                <label style="font-size:0.72rem; margin-bottom:2px;">Y (px)</label>
+                                <input type="number" id="${prefix}_qrY" style="padding:5px 7px; font-size:0.8rem;" onchange="sinkronInputQrKeVisual('${prefix}')">
+                            </div>
+                            <div style="flex:1;">
+                                <label style="font-size:0.72rem; margin-bottom:2px;">Ukuran (px)</label>
+                                <input type="number" id="${prefix}_qrSize" min="64" style="padding:5px 7px; font-size:0.8rem;" onchange="sinkronInputQrKeVisual('${prefix}')">
+                            </div>
+                        </div>
+                        <small style="display:block; margin-top:6px; font-size:0.72rem; color:#0369a1;">💡 Geser kotak biru <b>QR</b> di preview kiri atau tarik sudut kanan-bawahnya untuk ubah ukuran.</small>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderVisualQrSlot(prefix, existingQrSlot = null) {
+            buatPanelKontrolQr(prefix);
+            const container = document.getElementById(`ve-container-${prefix}`);
+            const img = document.getElementById(`ve-image-${prefix}`);
+            if (!container || !img || !img.naturalWidth) return;
+
+            const oldQr = document.getElementById(`ve-qr-${prefix}`);
+            if (oldQr) oldQr.remove();
+
+            const natW = img.naturalWidth;
+            const natH = img.naturalHeight;
+            const scaleX = img.clientWidth / natW;
+            const scaleY = img.clientHeight / natH;
+
+            let cfg = null;
+            if (existingQrSlot && typeof existingQrSlot.size === 'number') {
+                cfg = { ...existingQrSlot };
+            } else if (prefix === 'upload') {
+                const fmtVal = document.getElementById('formatFoto')?.value || '4';
+                try {
+                    const saved = JSON.parse(localStorage.getItem('memori_qr_slot_' + fmtVal) || 'null');
+                    if (saved && saved.isPct) {
+                        cfg = {
+                            enabled: saved.enabled !== false,
+                            x: Math.round(saved.xPct * natW),
+                            y: Math.round(saved.yPct * natH),
+                            size: Math.round(saved.sizePct * natW),
+                            color: saved.color || '#1e293b',
+                            bgColor: saved.bgColor || '#ffffff',
+                            bgTransparent: saved.bgTransparent === true,
+                            opacity: saved.opacity || 90
+                        };
+                    }
+                } catch (_) {}
+            }
+
+            if (!cfg) {
+                const defSize = Math.round(natW * 0.13);
+                const defMargin = Math.round(natW * 0.03);
+                cfg = {
+                    enabled: existingQrSlot ? (existingQrSlot.enabled !== false) : true,
+                    x: natW - defSize - defMargin,
+                    y: natH - defSize - defMargin,
+                    size: defSize,
+                    color: '#1e293b',
+                    bgColor: '#ffffff',
+                    bgTransparent: false,
+                    opacity: 90
+                };
+            }
+
+            // Isi kontrol panel sesuai data template
+            document.getElementById(`${prefix}_qrEnabled`).checked = cfg.enabled !== false;
+            document.getElementById(`${prefix}_qrColor`).value = cfg.color || '#1e293b';
+            document.getElementById(`${prefix}_qrBgColor`).value = cfg.bgColor || '#ffffff';
+            document.getElementById(`${prefix}_qrBgTransparent`).checked = cfg.bgTransparent === true;
+            const opVal = Math.max(30, Math.min(100, parseInt(cfg.opacity) || 90));
+            document.getElementById(`${prefix}_qrOpacity`).value = opVal;
+            document.getElementById(`${prefix}_qrOpacityVal`).innerText = opVal + '%';
+
+            // Buat elemen kotak QR di atas gambar preview
+            const qrEl = document.createElement('div');
+            qrEl.id = `ve-qr-${prefix}`;
+            qrEl.className = 've-qr-slot';
+            qrEl.dataset.prefix = prefix;
+            qrEl.innerHTML = `
+                <div class="ve-qr-label">QR</div>
+                <div class="ve-qr-visual">
+                    <svg viewBox="0 0 21 21" width="100%" height="100%" style="display:block;">
+                        <path class="ve-qr-path" fill="#1e293b" d="${QR_MOCK_SVG_PATH}"/>
+                    </svg>
+                </div>
+                <div class="ve-qr-resize-handle" title="Tarik untuk ubah ukuran QR"></div>
+            `;
+
+            const maxW = img.clientWidth;
+            const maxH = img.clientHeight;
+            let dispSize = Math.max(26, Math.min(Math.round(cfg.size * scaleX), Math.min(maxW, maxH)));
+            let dispX = Math.max(0, Math.min(Math.round(cfg.x * scaleX), maxW - dispSize));
+            let dispY = Math.max(0, Math.min(Math.round(cfg.y * scaleY), maxH - dispSize));
+
+            qrEl.style.left = dispX + 'px';
+            qrEl.style.top = dispY + 'px';
+            qrEl.style.width = dispSize + 'px';
+            qrEl.style.height = dispSize + 'px';
+
+            qrEl.addEventListener('mousedown', startDragQr);
+            qrEl.addEventListener('touchstart', startDragQrTouch, { passive: false });
+
+            const resizeHandle = qrEl.querySelector('.ve-qr-resize-handle');
+            resizeHandle.addEventListener('mousedown', (e) => startResizeQr(e, qrEl));
+            resizeHandle.addEventListener('touchstart', (e) => startResizeQrTouch(e, qrEl), { passive: false });
+
+            container.appendChild(qrEl);
+            terapkanGayaQrVisual(prefix);
+            kalkulasiQrKeInput(prefix);
+        }
+
+        function terapkanGayaQrVisual(prefix) {
+            const qrEl = document.getElementById(`ve-qr-${prefix}`);
+            const enabled = document.getElementById(`${prefix}_qrEnabled`)?.checked !== false;
+            const bodyBox = document.getElementById(`${prefix}_qrBodyControls`);
+            const color = document.getElementById(`${prefix}_qrColor`)?.value || '#1e293b';
+            const bgColor = document.getElementById(`${prefix}_qrBgColor`)?.value || '#ffffff';
+            const bgTrans = document.getElementById(`${prefix}_qrBgTransparent`)?.checked === true;
+            const bgInput = document.getElementById(`${prefix}_qrBgColor`);
+            const opacity = (parseInt(document.getElementById(`${prefix}_qrOpacity`)?.value) || 90) / 100;
+
+            if (bodyBox) bodyBox.style.display = enabled ? 'block' : 'none';
+            if (bgInput) bgInput.disabled = bgTrans;
+            if (!qrEl) return;
+
+            qrEl.style.display = enabled ? 'flex' : 'none';
+            const vis = qrEl.querySelector('.ve-qr-visual');
+            const pathEl = qrEl.querySelector('.ve-qr-path');
+            if (vis) {
+                vis.style.background = bgTrans ? 'transparent' : bgColor;
+                vis.style.padding = bgTrans ? '0px' : '4px';
+                vis.style.opacity = opacity;
+            }
+            if (pathEl) pathEl.setAttribute('fill', color);
+            requestAnimationFrame(() => {
+                if (document.getElementById(`${prefix}_posX_1`)?.value !== '') {
+                    sinkronInputKeVisual(prefix);
+                }
+                if (document.getElementById(`${prefix}_qrSize`)?.value) {
+                    sinkronInputQrKeVisual(prefix);
+                }
+            });
+        }
+
+        function posisikanQrCepat(prefix, sudut) {
+            const qrEl = document.getElementById(`ve-qr-${prefix}`);
+            const img = document.getElementById(`ve-image-${prefix}`);
+            if (!qrEl || !img) return;
+
+            const cW = img.clientWidth;
+            const cH = img.clientHeight;
+            const sz = qrEl.offsetWidth;
+            const margin = Math.max(6, Math.round(cW * 0.03));
+
+            let x = cW - sz - margin;
+            let y = cH - sz - margin;
+            if (sudut === 'top-left') { x = margin; y = margin; }
+            else if (sudut === 'top-right') { x = cW - sz - margin; y = margin; }
+            else if (sudut === 'bottom-left') { x = margin; y = cH - sz - margin; }
+            else if (sudut === 'bottom-center') { x = Math.round((cW - sz) / 2); y = cH - sz - margin; }
+
+            qrEl.style.left = Math.max(0, Math.min(cW - sz, x)) + 'px';
+            qrEl.style.top = Math.max(0, Math.min(cH - sz, y)) + 'px';
+            kalkulasiQrKeInput(prefix);
+        }
+
+        function kalkulasiQrKeInput(prefix) {
+            const qrEl = document.getElementById(`ve-qr-${prefix}`);
+            const img = document.getElementById(`ve-image-${prefix}`);
+            if (!qrEl || !img || !img.naturalWidth || !img.clientWidth) return;
+
+            const scaleX = img.naturalWidth / img.clientWidth;
+            const scaleY = img.naturalHeight / img.clientHeight;
+            const xEl = document.getElementById(`${prefix}_qrX`);
+            const yEl = document.getElementById(`${prefix}_qrY`);
+            const sEl = document.getElementById(`${prefix}_qrSize`);
+            if (xEl) xEl.value = Math.max(0, Math.round(qrEl.offsetLeft * scaleX));
+            if (yEl) yEl.value = Math.max(0, Math.round(qrEl.offsetTop * scaleY));
+            if (sEl) sEl.value = Math.max(64, Math.round(qrEl.offsetWidth * scaleX));
+        }
+
+        function sinkronInputQrKeVisual(prefix) {
+            const qrEl = document.getElementById(`ve-qr-${prefix}`);
+            const img = document.getElementById(`ve-image-${prefix}`);
+            if (!qrEl || !img || !img.naturalWidth) return;
+
+            const scaleX = img.clientWidth / img.naturalWidth;
+            const scaleY = img.clientHeight / img.naturalHeight;
+            const maxW = img.clientWidth;
+            const maxH = img.clientHeight;
+
+            const rawX = parseInt(document.getElementById(`${prefix}_qrX`)?.value) || 0;
+            const rawY = parseInt(document.getElementById(`${prefix}_qrY`)?.value) || 0;
+            const rawSz = parseInt(document.getElementById(`${prefix}_qrSize`)?.value) || 150;
+
+            const dispSz = Math.max(24, Math.min(Math.round(rawSz * scaleX), Math.min(maxW, maxH)));
+            const dispX = Math.max(0, Math.min(Math.round(rawX * scaleX), maxW - dispSz));
+            const dispY = Math.max(0, Math.min(Math.round(rawY * scaleY), maxH - dispSz));
+
+            qrEl.style.width = dispSz + 'px';
+            qrEl.style.height = dispSz + 'px';
+            qrEl.style.left = dispX + 'px';
+            qrEl.style.top = dispY + 'px';
+        }
+
+        function ambilDataQrDariInput(prefix) {
+            kalkulasiQrKeInput(prefix);
+            return {
+                enabled: document.getElementById(`${prefix}_qrEnabled`)?.checked !== false,
+                x: parseInt(document.getElementById(`${prefix}_qrX`)?.value) || 0,
+                y: parseInt(document.getElementById(`${prefix}_qrY`)?.value) || 0,
+                size: Math.max(64, parseInt(document.getElementById(`${prefix}_qrSize`)?.value) || 150),
+                color: document.getElementById(`${prefix}_qrColor`)?.value || '#1e293b',
+                bgColor: document.getElementById(`${prefix}_qrBgColor`)?.value || '#ffffff',
+                bgTransparent: document.getElementById(`${prefix}_qrBgTransparent`)?.checked === true,
+                opacity: Math.max(30, Math.min(100, parseInt(document.getElementById(`${prefix}_qrOpacity`)?.value) || 90))
+            };
+        }
+
+        // --- DRAG & SQUARE-RESIZE KOTAK QR (MOUSE & TOUCH) ---
+        let activeQrDrag = null, activeQrResize = null, qrStartX = 0, qrStartY = 0, qrInitL = 0, qrInitT = 0, qrInitSz = 0, qrActivePfx = 'upload';
+
+        function startDragQr(e) {
+            if (e.target.classList.contains('ve-qr-resize-handle')) return;
+            e.stopPropagation(); e.preventDefault();
+            activeQrDrag = e.currentTarget; qrActivePfx = activeQrDrag.dataset.prefix;
+            qrStartX = e.clientX; qrStartY = e.clientY;
+            qrInitL = activeQrDrag.offsetLeft; qrInitT = activeQrDrag.offsetTop;
+            document.onmousemove = doDragQr; document.onmouseup = stopDragQr;
+        }
+        function doDragQr(e) {
+            if (!activeQrDrag) return;
+            const pos = terapkanMagnetSnapping(activeQrDrag, qrInitL + (e.clientX - qrStartX), qrInitT + (e.clientY - qrStartY), qrActivePfx);
+            activeQrDrag.style.left = pos.left + 'px';
+            activeQrDrag.style.top = pos.top + 'px';
+        }
+        function stopDragQr() {
+            sembunyikanGarisMagnet(qrActivePfx);
+            activeQrDrag = null; document.onmousemove = null; document.onmouseup = null;
+            kalkulasiQrKeInput(qrActivePfx);
+        }
+
+        function startDragQrTouch(e) {
+            if (e.target.classList.contains('ve-qr-resize-handle')) return;
+            e.stopPropagation(); e.preventDefault();
+            const t = e.touches[0];
+            activeQrDrag = e.currentTarget; qrActivePfx = activeQrDrag.dataset.prefix;
+            qrStartX = t.clientX; qrStartY = t.clientY;
+            qrInitL = activeQrDrag.offsetLeft; qrInitT = activeQrDrag.offsetTop;
+            document.addEventListener('touchmove', doDragQrTouch, { passive: false });
+            document.addEventListener('touchend', stopDragQrTouch);
+        }
+        function doDragQrTouch(e) {
+            if (!activeQrDrag) return;
+            e.preventDefault();
+            const t = e.touches[0];
+            const pos = terapkanMagnetSnapping(activeQrDrag, qrInitL + (t.clientX - qrStartX), qrInitT + (t.clientY - qrStartY), qrActivePfx);
+            activeQrDrag.style.left = pos.left + 'px';
+            activeQrDrag.style.top = pos.top + 'px';
+        }
+        function stopDragQrTouch() {
+            sembunyikanGarisMagnet(qrActivePfx);
+            activeQrDrag = null;
+            document.removeEventListener('touchmove', doDragQrTouch);
+            document.removeEventListener('touchend', stopDragQrTouch);
+            kalkulasiQrKeInput(qrActivePfx);
+        }
+
+        function startResizeQr(e, qrEl) {
+            e.stopPropagation(); e.preventDefault();
+            activeQrResize = qrEl; qrActivePfx = qrEl.dataset.prefix;
+            qrStartX = e.clientX; qrStartY = e.clientY;
+            qrInitSz = qrEl.offsetWidth;
+            document.onmousemove = doResizeQr; document.onmouseup = stopResizeQr;
+        }
+        function doResizeQr(e) {
+            if (!activeQrResize) return;
+            const c = document.getElementById(`ve-container-${qrActivePfx}`);
+            const dx = e.clientX - qrStartX;
+            const dy = e.clientY - qrStartY;
+            const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+            const maxSz = Math.min(c.clientWidth - activeQrResize.offsetLeft, c.clientHeight - activeQrResize.offsetTop);
+            const nextSz = Math.max(24, Math.min(maxSz, qrInitSz + delta));
+            activeQrResize.style.width = Math.round(nextSz) + 'px';
+            activeQrResize.style.height = Math.round(nextSz) + 'px';
+        }
+        function stopResizeQr() {
+            activeQrResize = null; document.onmousemove = null; document.onmouseup = null;
+            kalkulasiQrKeInput(qrActivePfx);
+        }
+
+        function startResizeQrTouch(e, qrEl) {
+            e.stopPropagation(); e.preventDefault();
+            const t = e.touches[0];
+            activeQrResize = qrEl; qrActivePfx = qrEl.dataset.prefix;
+            qrStartX = t.clientX; qrStartY = t.clientY;
+            qrInitSz = qrEl.offsetWidth;
+            document.addEventListener('touchmove', doResizeQrTouch, { passive: false });
+            document.addEventListener('touchend', stopResizeQrTouch);
+        }
+        function doResizeQrTouch(e) {
+            if (!activeQrResize) return;
+            e.preventDefault();
+            const t = e.touches[0];
+            const c = document.getElementById(`ve-container-${qrActivePfx}`);
+            const dx = t.clientX - qrStartX;
+            const dy = t.clientY - qrStartY;
+            const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+            const maxSz = Math.min(c.clientWidth - activeQrResize.offsetLeft, c.clientHeight - activeQrResize.offsetTop);
+            const nextSz = Math.max(24, Math.min(maxSz, qrInitSz + delta));
+            activeQrResize.style.width = Math.round(nextSz) + 'px';
+            activeQrResize.style.height = Math.round(nextSz) + 'px';
+        }
+        function stopResizeQrTouch() {
+            activeQrResize = null;
+            document.removeEventListener('touchmove', doResizeQrTouch);
+            document.removeEventListener('touchend', stopResizeQrTouch);
+            kalkulasiQrKeInput(qrActivePfx);
+        }
+
+        function inisialisasiVisualEditor(prefix, imageUrl = null, existingCoords = null, existingQrSlot = null, fallbackUrl = null) {
             currentPrefix = prefix;
             let sourceUrl = imageUrl;
             if (prefix === 'upload') {
@@ -2643,12 +3201,19 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
             }
 
             const img = document.getElementById(`ve-image-${prefix}`);
-            img.src = sourceUrl;
+            img.onerror = () => {
+                if (fallbackUrl && img.src !== fallbackUrl) {
+                    img.onerror = null;
+                    img.src = fallbackUrl;
+                }
+            };
             img.onload = () => {
                 document.getElementById(`ve-container-${prefix}`).style.display = 'block';
                 if (prefix === 'upload') document.getElementById('ve-hint-upload').style.display = 'block';
                 renderVisualSlots(prefix, existingCoords);
+                renderVisualQrSlot(prefix, existingQrSlot);
             };
+            img.src = sourceUrl;
         }
 
         function renderVisualSlots(prefix, existingCoords = null) {
@@ -3001,9 +3566,15 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
             });
         }
         
-        window.addEventListener('resize', () => { 
-            if(document.getElementById('ve-container-upload').style.display === 'block') kalkulasiKoordinatKeInput('upload'); 
-            if(document.getElementById('ve-container-edit').style.display === 'block') kalkulasiKoordinatKeInput('edit');
+        window.addEventListener('resize', () => {
+            if (document.getElementById('ve-container-upload')?.style.display === 'block') {
+                sinkronInputKeVisual('upload');
+                sinkronInputQrKeVisual('upload');
+            }
+            if (document.getElementById('ve-container-edit')?.style.display === 'block') {
+                sinkronInputKeVisual('edit');
+                sinkronInputQrKeVisual('edit');
+            }
         });
 
         // --- FETCH DAFTAR TEMPLATE ---
@@ -3036,10 +3607,15 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
                 
                 // Tambahkan Label Merah "Disembunyikan" di sudut gambar jika statusnya Hidden
                 let labelHidden = isHidden ? `<div style="position:absolute; top:-10px; right:-10px; background:#ef4444; color:white; padding:5px 10px; border-radius:10px; font-size:0.75rem; font-weight:bold; box-shadow: 2px 2px 0px var(--ink); z-index: 10; border: 2px solid var(--ink);">Disembunyikan</div>` : '';
-
+                let badgeQr = '';
+if (t.layout?.qrSlot?.enabled === false) {
+    badgeQr = `<div style="position:absolute; top:10px; left:10px; background:#64748b; color:#fff; padding:3px 8px; border-radius:8px; font-size:0.68rem; font-weight:700; z-index:9;">🚫 Tanpa QR</div>`;
+} else if (t.layout?.qrSlot?.size) {
+    badgeQr = `<div style="position:absolute; top:10px; left:10px; background:#0ea5e9; color:#fff; padding:3px 8px; border-radius:8px; font-size:0.68rem; font-weight:700; z-index:9;">📱 QR Custom</div>`;
+}
                 grid.innerHTML += `
                     <div style="opacity: ${opacity}; position: relative; background: var(--paper-white); border: 3px solid ${borderColor}; border-radius: 15px; padding: 15px; box-shadow: 4px 4px 0px ${borderColor}; display: flex; flex-direction: column; align-items: center; transition: all 0.3s ease;">
-                        ${labelHidden}
+                        ${labelHidden} ${badgeQr}
                         <img src="${t.img}" style="width:100%; aspect-ratio: 2/3; object-fit: cover; border-radius:8px; border: 2px solid var(--ink); background: var(--bg-color); margin-bottom: 12px; transition: 0.3s;">
                         <p style="font-size:1.1rem; font-weight: 700; margin: 0 0 15px 0; transition: 0.3s;">${t.nama}</p>
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%;">
@@ -3052,10 +3628,88 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
                 container.appendChild(grid);
             }
         }
+        async function toggleVisibility(format, idTemplate, isHiddenTarget) {
+            try {
+                await fetch('/api/toggle-template', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ format, idTemplate, isHidden: isHiddenTarget })
+                });
+                fetchTemplateData();
+            } catch (e) {
+                alert('❌ Gagal mengubah visibilitas template.');
+            }
+        }
         
-        async function toggleVisibility(format, idTemplate, isHidden) {
-            await fetch('/api/toggle-template', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ format, idTemplate, isHidden }) });
-            fetchTemplateData();
+        async function toggleSemuaTemplate(isHiddenTarget, btnEl) {
+            const tier = (window.userTier || localStorage.getItem('saas_user_tier') || 'free').toLowerCase();
+            const isFree = tier === 'free';
+            const isPlus = tier === 'plus' || tier === 'basic';
+
+            const daftarTarget = [];
+            let jumlahTerkunci = 0;
+
+            for (const format in dbTemplatesGlobal) {
+                const isNews = format.startsWith('news');
+                // Hanya proses template sesuai mode tab yang sedang dibuka (Collage vs Newspaper)
+                if (currentTemplateMode === 'collage' && isNews) continue;
+                if (currentTemplateMode === 'newspaper' && !isNews) continue;
+
+                (dbTemplatesGlobal[format] || []).forEach(t => {
+                    const statusSekarang = t.isHidden === true;
+                    if (statusSekarang === isHiddenTarget) return;
+
+                    // Jaga proteksi lisensi agar template custom yang terkunci tidak terbuka
+                    if (isHiddenTarget === false) {
+                        const isBawaan = t.id.toLowerCase().includes('default') || t.id.toLowerCase().includes('bawaan');
+                        if (isFree && !isBawaan) { jumlahTerkunci++; return; }
+                        if (isPlus && isNews && !isBawaan) { jumlahTerkunci++; return; }
+                    }
+
+                    daftarTarget.push({ format, idTemplate: t.id });
+                });
+            }
+
+            if (daftarTarget.length === 0) {
+                if (jumlahTerkunci > 0) {
+                    alert("🔒 Template custom terkunci di paket saat ini. Upgrade lisensi untuk menampilkannya.");
+                } else {
+                    alert(isHiddenTarget ? "ℹ️ Semua template di mode ini sudah tersembunyi." : "ℹ️ Semua template di mode ini sudah tampil.");
+                }
+                return;
+            }
+
+            const btnShow = document.getElementById('btn-show-all-tpl');
+            const btnHide = document.getElementById('btn-hide-all-tpl');
+            const teksAsli = btnEl ? btnEl.innerHTML : '';
+            if (btnShow) btnShow.disabled = true;
+            if (btnHide) btnHide.disabled = true;
+            if (btnEl) btnEl.innerHTML = '⏳ Memproses...';
+
+            try {
+                for (const item of daftarTarget) {
+                    await fetch('/api/toggle-template', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            format: item.format,
+                            idTemplate: item.idTemplate,
+                            isHidden: isHiddenTarget
+                        })
+                    });
+                }
+
+                await fetchTemplateData();
+                const aksiTeks = isHiddenTarget ? 'disembunyikan' : 'ditampilkan';
+                const catatanKunci = jumlahTerkunci > 0 ? `\n(${jumlahTerkunci} template custom dilewati karena terkunci lisensi)` : '';
+                alert(`✅ ${daftarTarget.length} template berhasil ${aksiTeks}!${catatanKunci}`);
+            } catch (e) {
+                alert('❌ Gagal memperbarui status template.');
+            } finally {
+                if (btnEl) btnEl.innerHTML = teksAsli;
+                if (btnShow) btnShow.disabled = false;
+                if (btnHide) btnHide.disabled = false;
+            }
         }
         
        async function hapusTemplate(format, idTemplate) {
@@ -3064,29 +3718,46 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
             .then(() => fetchTemplateData());
     }
 
-        function bukaEditModal(format, id) {
-            const template = dbTemplatesGlobal[format].find(t => t.id === id); if(!template) return;
-            document.getElementById('edit-format').value = format; document.getElementById('edit-id').value = id; document.getElementById('edit-nama').value = template.nama;
-            generateVisualEditorAndCoords('edit'); inisialisasiVisualEditor('edit', template.img, template.layout.coords);
+        function bukaEditModalCore(format, id) {
+            const template = dbTemplatesGlobal[format].find(t => t.id === id);
+            if (!template) return;
+            document.getElementById('edit-format').value = format;
+            document.getElementById('edit-id').value = id;
+            document.getElementById('edit-nama').value = template.nama;
+            // Tampilkan modal DULU agar lebar kanvas terbaca akurat saat menghitung skala kotak foto & QR
             document.getElementById('editTemplateModal').style.display = 'flex';
+            generateVisualEditorAndCoords('edit');
+            inisialisasiVisualEditor('edit', `/frames/${id}.png?t=${Date.now()}`, template.layout.coords, template.layout.qrSlot || null, template.img);
+        }
+
+        function bukaEditModal(format, id) {
+            bukaEditModalCore(format, id);
         }
         function tutupEditModal() { document.getElementById('editTemplateModal').style.display = 'none'; }
-        
+
         async function simpanEditTemplate() {
-            const format = document.getElementById('edit-format').value; const id = document.getElementById('edit-id').value;
+            const format = document.getElementById('edit-format').value;
+            const id = document.getElementById('edit-id').value;
             kalkulasiKoordinatKeInput('edit');
             let coords = [];
             document.querySelectorAll(`input[id^="edit_posX_"]`).forEach(inp => {
                 let i = inp.id.split('_')[2];
-                coords.push({ 
-                    x: parseInt(document.getElementById(`edit_posX_${i}`).value) || 0, 
-                    y: parseInt(document.getElementById(`edit_posY_${i}`).value) || 0, 
-                    width: parseInt(document.getElementById(`edit_posW_${i}`).value) || 0, 
-                    height: parseInt(document.getElementById(`edit_posH_${i}`).value) || 0 
+                coords.push({
+                    x: parseInt(document.getElementById(`edit_posX_${i}`).value) || 0,
+                    y: parseInt(document.getElementById(`edit_posY_${i}`).value) || 0,
+                    width: parseInt(document.getElementById(`edit_posW_${i}`).value) || 0,
+                    height: parseInt(document.getElementById(`edit_posH_${i}`).value) || 0
                 });
             });
-            await fetch('/api/edit-template', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ format, idTemplate: id, nama: document.getElementById('edit-nama').value, coords }) });
-            tutupEditModal(); fetchTemplateData();
+            const qrSlot = ambilDataQrDariInput('edit');
+            await fetch('/api/edit-template', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ format, idTemplate: id, nama: document.getElementById('edit-nama').value, coords, qrSlot })
+            });
+            tutupEditModal();
+            fetchTemplateData();
+            alert('✅ Perubahan template & posisi QR berhasil disimpan!');
         }
         async function bukaSetupPrinter(ukuran) {
             alert(`PANDUAN SETUP:\n\n1. Gambar acuan akan terbuka.\n2. Tekan CTRL + P (Print).\n3. Pilih Printer, setel kertas & Borderless (jika perlu).\n4. Lakukan "Print" 1x agar profil tersimpan ke sistem.\n\nKlik OK untuk membuka jendela.`);
@@ -3161,6 +3832,18 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
                 hPct: c.height / refH
             }));
             localStorage.setItem('memori_koordinat_' + formatFoto, JSON.stringify(memoriPersen));
+            const qrSlotData = ambilDataQrDariInput('upload');
+localStorage.setItem('memori_qr_slot_' + formatFoto, JSON.stringify({
+    isPct: true,
+    xPct: qrSlotData.x / refW,
+    yPct: qrSlotData.y / refH,
+    sizePct: qrSlotData.size / refW,
+    color: qrSlotData.color,
+    bgColor: qrSlotData.bgColor,
+    bgTransparent: qrSlotData.bgTransparent,
+    opacity: qrSlotData.opacity,
+    enabled: qrSlotData.enabled
+}));
             const frameFiles = document.getElementById('fileFrameCollage').files;
             const thumbFiles = document.getElementById('fileThumbCollage').files;
             const baseId = document.getElementById('idFrame').value.replace(/\s+/g, '-').toLowerCase();
@@ -3201,7 +3884,7 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
                 formData.append('formatFoto', formatFoto); 
                 formData.append('namaFrame', currentName);
                 formData.append('idFrame', currentId); 
-                formData.append('layoutData', JSON.stringify({ coords: koordinat }));
+                formData.append('layoutData', JSON.stringify({ coords: koordinat, qrSlot: qrSlotData }));
                 formData.append('fileFrame', currentFrame); 
                 formData.append('fileThumb', currentThumb);
                 
@@ -3217,14 +3900,16 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
 
             // --- HASIL AKHIR ---
             if (successCount > 0) {
-                alert(`✅ YAY! Berhasil mengunggah ${successCount} template!${failCount > 0 ? `\n(Gagal: ${failCount} file)` : ''}`);
-                e.target.reset(); 
-                document.getElementById('ve-container-upload').style.display = 'none'; 
-                document.getElementById('ve-hint-upload').style.display = 'none';
-                if(document.getElementById('chromaKeyOptions')) document.getElementById('chromaKeyOptions').style.display = 'none';
-                generateVisualEditorAndCoords('upload'); 
-                fetchTemplateData(); 
-            } else { 
+    alert(`✅ YAY! Berhasil mengunggah ${successCount} template!${failCount > 0 ? `\n(Gagal: ${failCount} file)` : ''}`);
+    e.target.reset();
+    document.getElementById('ve-container-upload').style.display = 'none';
+    document.getElementById('ve-hint-upload').style.display = 'none';
+    const oldQrUp = document.getElementById('ve-qr-upload'); if (oldQrUp) oldQrUp.remove();
+    const hostQrUp = document.getElementById('qrControlHost-upload'); if (hostQrUp) hostQrUp.style.display = 'none';
+    if (document.getElementById('chromaKeyOptions')) document.getElementById('chromaKeyOptions').style.display = 'none';
+    generateVisualEditorAndCoords('upload');
+    fetchTemplateData();
+} else { 
                 alert("❌ Gagal mengunggah semua template. Cek koneksi atau format file Anda."); 
             }
             
@@ -4619,16 +5304,13 @@ fetch('/api/settings?t=' + Date.now()).then(r => r.json()).then(cfg => {
                 };
 
                 window.bukaEditModal = function(format, id) {
-                    const isBawaan = id.toLowerCase().includes('default') || id.toLowerCase().includes('bawaan');
-                    if (!isBawaan) {
-                        alert("🔒 Fitur Terkunci!\nAnda tidak dapat mengedit template custom di paket Free.");
-                        return;
-                    }
-                    const template = dbTemplatesGlobal[format].find(t => t.id === id); if(!template) return;
-                    document.getElementById('edit-format').value = format; document.getElementById('edit-id').value = id; document.getElementById('edit-nama').value = template.nama;
-                    generateVisualEditorAndCoords('edit'); inisialisasiVisualEditor('edit', template.img, template.layout.coords);
-                    document.getElementById('editTemplateModal').style.display = 'flex';
-                };
+    const isBawaan = id.toLowerCase().includes('default') || id.toLowerCase().includes('bawaan');
+    if (!isBawaan) {
+        alert("🔒 Fitur Terkunci!\nAnda tidak dapat mengedit template custom di paket Free.");
+        return;
+    }
+    bukaEditModalCore(format, id);
+};
             }
 
             // ==========================================
@@ -4722,19 +5404,15 @@ if (statBox) statBox.style.display = 'block';
                 };
 
                 window.bukaEditModal = function(format, id) {
-                    const isBawaan = id.toLowerCase().includes('default') || id.toLowerCase().includes('bawaan');
-                    const isNewsFormat = format.startsWith('news');
-                    
-                    if (isNewsFormat && !isBawaan) {
-                        alert("🔒 Fitur Terkunci!\nAnda tidak dapat mengedit template Newspaper custom di paket Plus.");
-                        return;
-                    }
-                    
-                    const template = dbTemplatesGlobal[format].find(t => t.id === id); if(!template) return;
-                    document.getElementById('edit-format').value = format; document.getElementById('edit-id').value = id; document.getElementById('edit-nama').value = template.nama;
-                    generateVisualEditorAndCoords('edit'); inisialisasiVisualEditor('edit', template.img, template.layout.coords);
-                    document.getElementById('editTemplateModal').style.display = 'flex';
-                };
+    const isBawaan = id.toLowerCase().includes('default') || id.toLowerCase().includes('bawaan');
+    const isNewsFormat = format.startsWith('news');
+
+    if (isNewsFormat && !isBawaan) {
+        alert("🔒 Fitur Terkunci!\nAnda tidak dapat mengedit template Newspaper custom di paket Plus.");
+        return;
+    }
+    bukaEditModalCore(format, id);
+};
             }
 
             // ==========================================
@@ -4819,7 +5497,7 @@ if (statBox) statBox.style.display = 'block';
 
 <!-- MODAL EDIT TEMPLATE YANG SEBELUMNYA HILANG -->
 <div class="modal-overlay" id="editTemplateModal" style="z-index: 999998;">
-    <div class="modal-content" style="max-width: 750px;">
+    <div class="modal-content" style="max-width: 840px;">
         <button class="btn-close-modal" onclick="tutupEditModal()">✕</button>
         <h3 style="font-size: 1.5rem; margin-bottom: 15px;">✏️ Edit Template & Koordinat</h3>
         <input type="hidden" id="edit-format">
@@ -4836,6 +5514,7 @@ if (statBox) statBox.style.display = 'block';
             <div class="layout-box">
                 <label style="font-weight:bold; display:block; margin-bottom:10px;">📐 Koordinat (X, Y, W, H)</label>
                 <div id="coordContainer-edit"></div>
+                <div id="qrControlHost-edit"></div>
             </div>
         </div>
         <button onclick="simpanEditTemplate()" class="btn-primary" style="background: var(--green); color: var(--ink); margin-top: 15px;">💾 Simpan Perubahan</button>
@@ -5003,6 +5682,9 @@ window.toggleDriveFolderModeUI = function() {};
                     takeFromRemote: getVal('sys-takeFromRemote', currentData.global?.takeFromRemote ? 'true' : 'false') === "true",
                     usePin: getCheck('sys-usePin', currentData.global?.usePin || false),
                     adminPin: getVal('sys-adminPin', currentData.global?.adminPin || '1234'),
+                    contactAdminEnabled: getCheck('sys-contactAdminEnabled', currentData.global?.contactAdminEnabled || false),
+                    contactAdminWa: getVal('sys-contactAdminWa', currentData.global?.contactAdminWa || ''),
+                    contactAdminMsg: getVal('sys-contactAdminMsg', currentData.global?.contactAdminMsg || 'Halo Admin, saya butuh bantuan di mesin photobooth.'),
                     theme: currentData.global?.theme || 'theme-pop-art',
                     customIdleScreen: currentData.global?.customIdleScreen || null,
                     extraPrintPriceStatic: parseInt(getVal('sys-extraPrintPriceStatic', currentData.global?.extraPrintPriceStatic)) || 15000,
@@ -5028,6 +5710,14 @@ window.toggleDriveFolderModeUI = function() {};
                     driveParentFolderId: getVal('driveParentFolderId', currentData.global?.driveParentFolderId || ''),
                     driveMixedFolderId: getVal('driveMixedFolderId', currentData.global?.driveMixedFolderId || ''),
 uploadRawPhotos: getVal('sys-uploadRawPhotos', currentData.global?.uploadRawPhotos !== false ? 'true' : 'false') === "true",
+showLastQrBtn: getCheck('sys-showLastQrBtn', currentData.global?.showLastQrBtn !== false),
+printQrEnabled: getCheck('sys-printQrEnabled', currentData.global?.printQrEnabled || false),
+printQrPosition: getVal('sys-printQrPosition', currentData.global?.printQrPosition || 'bottom-right'),
+printQrColor: getVal('sys-printQrColor', currentData.global?.printQrColor || '#1e293b'),
+printQrBgColor: getVal('sys-printQrBgColor', currentData.global?.printQrBgColor || '#ffffff'),
+printQrBgTransparent: getCheck('sys-printQrBgTransparent', currentData.global?.printQrBgTransparent || false),
+printQrSizePct: parseInt(getVal('sys-printQrSizePct', currentData.global?.printQrSizePct)) || 13,
+printQrOpacity: parseInt(getVal('sys-printQrOpacity', currentData.global?.printQrOpacity)) || 90,
 webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResolution || '1080p'),
 
                     // ✅ PENGATURAN PRINTER & DUAL PRINTER (TERSIMPAN PERMANEN)
@@ -5038,6 +5728,7 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
                  printerA4: document.getElementById('sys-printerA4') ? document.getElementById('sys-printerA4').value : (currentData.global?.printerA4 || ''),
                  printerA4_2: document.getElementById('sys-printerA4_2') ? document.getElementById('sys-printerA4_2').value : (currentData.global?.printerA4_2 || ''),
 showPoseGuide: getCheck('sys-showPoseGuide', currentData.global?.showPoseGuide !== false),
+autoPrintFinal: getCheck('sys-autoPrintFinal', currentData.global?.autoPrintFinal || false),
 dashboardLayout: currentData.global?.dashboardLayout || 'sidebar',
                     canonIso: getVal('sys-canonIso', currentData.global?.canonIso || 'auto'),
                     canonTv: getVal('sys-canonTv', currentData.global?.canonTv || 'auto'),
@@ -5073,6 +5764,7 @@ dashboardLayout: currentData.global?.dashboardLayout || 'sidebar',
     // Daftar seluruh ID input pengaturan umum & kamera
    const generalSettingIds = [
      'sys-usePin', 'sys-adminPin',
+'sys-contactAdminEnabled', 'sys-contactAdminWa', 'sys-contactAdminMsg',
      'clg-sessionTimer', 'clg-timer', 'clg-maxRetake', 'pb-sessionTimer',
      'sys-webcamResolution', 'sys-cameraOrientation', 'sys-mirrorCamera', 'sys-takeFromRemote',
      'sys-brightness', 'sys-flashWorkaround',
@@ -5080,8 +5772,8 @@ dashboardLayout: currentData.global?.dashboardLayout || 'sidebar',
      'sys-dualPrinterA4Enabled', 'sys-printerA4', 'sys-printerA4_2',
      'sys-livePhoto', 'sys-photoGif',
      'sys-canonIso', 'sys-canonTv', 'sys-canonAv',
-     'sys-driveFolderMode', 'driveParentFolderId', 'driveMixedFolderId', 'sys-uploadRawPhotos',
-     'wa-message-text', 'sys-showPoseGuide',
+     'sys-driveFolderMode', 'driveParentFolderId', 'driveMixedFolderId', 'sys-uploadRawPhotos', 'sys-showLastQrBtn', 'sys-printQrEnabled',
+     'wa-message-text', 'sys-showPoseGuide','sys-autoPrintFinal',
      'sys-qrisPriceStatic', 'sys-extraPrintPriceStatic',
      'sys-discountEnabled',
      'sys-dualCameraEnabled', 'sys-cameraEngine2', 'sys-allowLiveCameraSwitch', 'sys-webcamDeviceId1', 'sys-webcamDeviceId2'

@@ -48,7 +48,88 @@
 
         .btn-dashboard { background: var(--paper-white); color: var(--ink); border: 3px solid var(--ink); padding: 12px 24px; border-radius: 50px; font-weight: 600; cursor: pointer; transition: 0.2s; font-size: 1rem; font-family: 'Fredoka', sans-serif; box-shadow: 4px 4px 0px var(--ink); display: inline-flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 40px; }
         .btn-dashboard:hover { transform: translateY(-3px); box-shadow: 6px 6px 0px var(--ink); background: var(--yellow); }
+        .welcome-text { margin-bottom: 16px; }
 
+        .header-action-dock {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 4px;
+            background: rgba(255, 255, 255, 0.88);
+            border: 2px solid var(--ink);
+            border-radius: 50px;
+            padding: 5px 6px;
+            margin: 0 auto 24px auto;
+            box-shadow: 3px 3px 0px rgba(0, 0, 0, 0.12);
+            backdrop-filter: blur(6px);
+            max-width: 100%;
+            box-sizing: border-box;
+        }
+        .dock-divider {
+            width: 1.5px;
+            height: 20px;
+            background: var(--ink);
+            opacity: 0.18;
+            margin: 0 4px;
+        }
+        .btn-dock {
+            background: transparent;
+            color: var(--ink);
+            border: 1.5px solid transparent;
+            padding: 7px 14px;
+            border-radius: 50px;
+            font-family: 'Fredoka', sans-serif;
+            font-size: 0.86rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.18s ease;
+            white-space: nowrap;
+        }
+        .btn-dock:hover {
+            background: var(--bg-color);
+            border-color: var(--ink);
+            transform: translateY(-1px);
+        }
+        .btn-dock.is-primary {
+            background: var(--ink);
+            color: var(--paper-white);
+            border-color: var(--ink);
+        }
+        .btn-dock.is-primary:hover {
+            background: var(--yellow);
+            color: var(--ink);
+        }
+        .btn-dock.is-gallery:hover {
+            background: var(--green);
+        }
+        .btn-dock.is-reset:hover {
+            background: var(--blue);
+        }
+        .btn-dock.is-logout {
+            color: #dc2626;
+        }
+        .btn-dock.is-logout:hover {
+            background: #fee2e2;
+            border-color: #ef4444;
+            color: #b91c1c;
+        }
+
+        @media (max-width: 540px) {
+            .header-action-dock {
+                border-radius: 20px;
+                padding: 6px;
+                gap: 6px;
+            }
+            .dock-divider { display: none; }
+            .btn-dock {
+                font-size: 0.8rem;
+                padding: 6px 11px;
+            }
+        }
         .event-list { display: flex; flex-direction: column; gap: 16px; align-items: center; width: 100%; }
         .card-create-list { border: 3px dashed var(--ink); border-radius: var(--doodle-radius); background: var(--paper-white); padding: 16px 24px; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 100%; box-sizing: border-box; transition: 0.2s; box-shadow: 4px 4px 0px rgba(0,0,0,0.1); }
         .card-create-list:hover { background: var(--yellow); border-style: solid; transform: translateY(-3px); box-shadow: 6px 6px 0px var(--ink); }
@@ -441,20 +522,22 @@
         
         <p class="welcome-text">Kelola dan atur <span>sesi photobooth</span> dengan mudah ✨</p>
 
-       <!-- TOMBOL HEADER (DASHBOARD & LOGOUT & RESET) -->
-<div style="display: flex; gap: 10px; justify-content: center; margin-bottom: 40px; flex-wrap: wrap;">
-    <button class="btn-dashboard" style="margin-bottom: 0;" onclick="window.location.href='/dashboard.html'">
-        ⚙️ Pengaturan Dashboard
-    </button>
-    <button class="btn-dashboard" style="margin-bottom: 0; background: var(--pink); color: var(--ink);" onclick="bukaModalLogout()">
-        🔌 Logout Akun
-    </button>
-    
-    <!-- TOMBOL BARU: RESET PERANGKAT -->
-    <button class="btn-dashboard" style="margin-bottom: 0; background: var(--blue); color: var(--ink);" onclick="bukaModalResetDevice()">
-        🔄 Lepas Perangkat
-    </button>
-</div>
+<!-- BAR AKSI MINIMALIS (1 BARIS RINGKAS) -->
+        <div class="header-action-dock">
+            <button type="button" class="btn-dock is-primary" onclick="window.location.href='/dashboard.html'">
+                ⚙️ Dashboard
+            </button>
+            <button type="button" class="btn-dock is-gallery" onclick="window.location.href='/gallery.html?from=event-manager'">
+                🖼️ Galeri
+            </button>
+            <span class="dock-divider" aria-hidden="true"></span>
+            <button type="button" class="btn-dock is-reset" onclick="bukaModalResetDevice()" title="Lepas perangkat dari lisensi ini">
+                🔄 Lepas PC
+            </button>
+            <button type="button" class="btn-dock is-logout" onclick="bukaModalLogout()" title="Keluar dari akun Google">
+                🔌 Logout
+            </button>
+        </div>
 
         <!-- LIST EVENT -->
         <div class="event-list" id="eventList">
@@ -1262,10 +1345,7 @@ import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signO
     <button class="btn-matikan-sistem" onclick="tutupAplikasi()">
         <span style="font-size: 1.2rem;">⏻</span> Matikan Sistem
     </button>
-</div><!-- TOMBOL LOW PROFILE -->
-<button class="btn-matikan-sistem" onclick="tutupAplikasi()">
-    <span style="font-size: 1.2rem;">⏻</span> Matikan Sistem
-</button>
+</div>
 
 <!-- SCRIPT PENUTUP SISTEM -->
 <script>
@@ -1445,19 +1525,19 @@ import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signO
     let cachedChangelog = [];
 
     const DAFTAR_FITUR_DASHBOARD = [
-        { icon: '🏠', title: 'Dashboard & Keamanan PIN', desc: 'Pantau statistik sesi harian, status kamera USB, kunci keluar layar dengan PIN 4 digit, dan Reset Sistem.' },
+        { icon: '🏠', title: 'Dashboard, PIN & Hubungi Admin', desc: 'Pantau statistik sesi harian, status kamera USB, kunci keluar layar dengan PIN 4 digit, tombol Hubungi Admin (QR WhatsApp) di layar Idle, dan Reset Sistem.' },
         { icon: '⏱️', title: 'Pengaturan Waktu', desc: 'Atur durasi sesi, hitung mundur jepretan, batas retake per slot (Collage/Newspaper/Fastbooth), dan waktu pilih bingkai Self Studio.' },
-        { icon: '🖥️', title: 'Hardware, Dual Camera & Dual Printer', desc: 'Pilih SDK Kamera (Canon/Sony/Nikon/Fuji/Lumix/Webcam), Mode 2 Kamera, Video Panduan Pose (bisa on/off), serta Setup Printer 1-Klik & Dual Printer 4R/A4 bergantian.' },
+        { icon: '🖥️', title: 'Hardware, Auto-Print & Dual Printer', desc: 'Pilih SDK Kamera (Canon/Sony/Nikon/Fuji/Lumix/Webcam), Mode 2 Kamera, Video Panduan Pose (on/off), Auto-Print 1 lembar akhir sesi, Setup Printer 1-Klik, & Dual Printer 4R/A4 bergantian.' },
         { icon: '🎬', title: 'Fitur GIF & Live Photo', desc: 'Aktifkan perekaman Live Photo (frame 4:6) dan Animasi GIF dari foto mentah dengan tampilan hasil adaptif otomatis.' },
-        { icon: '📸', title: 'Kamera Pro (Canon EDSDK)', desc: 'Atur ISO, Shutter Speed (Tv), dan Aperture (Av) langsung dari layar beserta Live View preview & sinkronisasi dari bodi kamera.' },
-        { icon: '🖼️', title: 'Kelola Template & Visual Editor', desc: 'Unggah frame Collage/Newspaper massal, atur slot foto drag-and-drop dengan garis magnet pintar, dan Chroma Key otomatis.' },
+        { icon: '📸', title: 'Kamera Pro (Canon EDSDK)', desc: 'Atur ISO, Shutter Speed (Tv), dan Aperture (Av) langsung dari layar beserta Live View preview, sinkronisasi bodi kamera, & anti-sleep USB.' },
+        { icon: '🖼️', title: 'Kelola Template, Visual QR & Bulk Toggle', desc: 'Unggah frame Collage/Newspaper massal, atur lubang foto dengan garis magnet & Chroma Key, atur posisi/warna/opasitas QR Drive di foto per template, serta Tampilkan/Sembunyikan Semua Template.' },
         { icon: '🎨', title: 'Tema, Navigasi & Layar Utama', desc: 'Ganti tema UI (Pop Art, Blush Pastel, Minimalist), pilih navigasi Sidebar atau Top Navbar, serta pilih 3 gaya Idle Screen atau unggah video/gambar custom.' },
         { icon: '⭐', title: 'Langganan (Subscription)', desc: 'Kelola lisensi Free, Plus, dan Prime, perpanjangan otomatis via QRIS NeetPay, atau redeem kode aktivasi instan.' },
-        { icon: '☁️', title: 'Google Drive Otomatis', desc: 'Tautkan akun Google aman tanpa peringatan, buat folder otomatis, pilih mode Per Sesi atau 1 Folder Campur (terbaru paling atas), serta opsi kirim foto mentah.' },
-        { icon: '🤖', title: 'Bot WhatsApp Otomatis', desc: 'Kirim link hasil foto & video langsung ke WhatsApp pelanggan secara otomatis dengan template pesan kustom.' },
-        { icon: '💳', title: 'QRIS Toko (Statis & Dinamis)', desc: 'Dukung QRIS Statis maupun Dinamis otomatis (Midtrans, Xendit, Tripay, Duitku, DOKU, GoBiz, NeetPay) lengkap dengan harga sesi & cetak extra.' },
+        { icon: '☁️', title: 'Google Drive & Akses Cepat QR Idle', desc: 'Tautkan akun Google aman, buat folder otomatis (Per Sesi / 1 Folder Campur), opsi upload foto mentah, serta tombol QR Foto Terakhir di layar Idle.' },
+        { icon: '🤖', title: 'Bot WhatsApp Otomatis', desc: 'Kirim link hasil foto & video langsung ke WhatsApp pelanggan secara otomatis dengan template pesan kustom dan auto-reconnect stabil.' },
+        { icon: '💳', title: 'QRIS Toko & Cetak Extra Ketat', desc: 'Dukung QRIS Statis maupun Dinamis otomatis (Midtrans, Xendit, Tripay, Duitku, DOKU, GoBiz, NeetPay) lengkap dengan proteksi anti klik ganda & tagihan cetak ekstra.' },
         { icon: '🎟️', title: 'Voucher & Kupon Diskon Massal', desc: 'Generate ratusan kartu voucher gratis atau kupon potongan harga ber-QR siap cetak dalam format Word (.doc).' },
-        { icon: '📁', title: 'Galeri Foto & Export Lokal', desc: 'Lihat seluruh hasil foto sesi, cetak ulang, hapus foto, atau export massal ke folder Pictures komputer.' },
+        { icon: '📁', title: 'Gallery Manager, Bulk Drive & Riwayat QR', desc: 'Filter Hasil/RAW/GIF, tampilkan QR & kirim WA ulang di tiap foto, bulk upload beberapa foto ke 1 folder Google Drive bersama, Riwayat QR Drive (+ pembersih), cetak ulang, & export lokal.' },
         { icon: '📊', title: 'Laporan Analitik & Info Update', desc: 'Rekap jumlah sesi harian otomatis serta pengecekan pembaruan aplikasi (OTA Update) langsung dari Dashboard.' }
     ];
 
