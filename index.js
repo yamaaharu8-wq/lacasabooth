@@ -325,6 +325,7 @@ function simpanLinkSesi(sessionId, driveLink, fileUrl = '', extra = {}) {
             keys.slice(0, keys.length - 1000).forEach(k => delete map[k]);
         }
         atomicWriteJson(sessionLinksPath, map);
+        if (typeof io !== 'undefined') io.emit('qr-history-updated');
     } catch (_) {}
 }
 
@@ -700,6 +701,7 @@ try {
 const kEdsCameraCommand_TakePicture = 0x00000000;
 let activeCamera = null;
 let canonCameraRefs = [null, null];
+let canonCameraMeta = [null, null]; // Menyimpan { model, serial, portName } untuk tiap slot (1 & 2)
 let currentActiveCameraSlot = 1;
 let latestLvBuffer = null;
 let lvInterval = null;
@@ -713,46 +715,92 @@ setInterval(() => {
         try { EdsGetEvent(); } catch (_) {}
     }
 }, 80);
+
 const kEdsCameraCommand_ExtendShutDownTimer = 0x00000001;
+const kEdsPropID_BodyIDEx = 0x00000015; // Nomor seri unik bodi kamera Canon
 let wasLvActiveBeforeDisconnect = false;
 let canonNeedsReinit = false;
 let lvConsecutiveFatalErr = 0;
 
+function bacaDeviceInfoCanon(camRef) {
+    let portName = '';
+    let model = 'Canon EOS';
+    try {
+        if (typeof EdsGetDeviceInfo === 'function') {
+            const devInfo = Buffer.alloc(600);
+            if (EdsGetDeviceInfo(camRef, devInfo) === 0) {
+                portName = devInfo.subarray(0, 256).toString('utf8').split('\0')[0].trim();
+                const desc = devInfo.subarray(256, 512).toString('utf8').split('\0')[0].trim();
+                if (desc) model = desc;
+            }
+        }
+    } catch (_) {}
+    return { portName, model };
+}
+
+function bacaSerialCanon(camRef) {
+    try {
+        const snBuf = Buffer.alloc(64);
+        if (EdsGetPropertyData(camRef, kEdsPropID_BodyIDEx, 0, 64, snBuf) === 0) {
+            const sn = snBuf.toString('utf8').split('\0')[0].trim();
+            if (sn && sn.length >= 3) return sn;
+        }
+    } catch (_) {}
+    return '';
+}
+
 function tanganiKameraPutus(alasan = 'Koneksi USB terputus') {
-    if (!activeCamera && !lvInterval) return;
+    if (!activeCamera && !lvInterval && !canonCameraRefs[0] && !canonCameraRefs[1]) return;
     console.warn(`⚠️ [CANON DISCONNECT] ${alasan} — membersihkan sesi...`);
     wasLvActiveBeforeDisconnect = (lvInterval !== null);
     if (lvInterval) { clearInterval(lvInterval); lvInterval = null; }
+    latestLvBuffer = null;
     canonCameraRefs.forEach((ref) => {
         if (ref) { try { EdsRelease(ref); } catch (_) {} }
     });
     activeCamera = null;
     canonCameraRefs = [null, null];
+    canonCameraMeta = [null, null];
     canonNeedsReinit = true;
     io.emit('camera-watchdog-status', { connected: false, reason: alasan });
 }
 
 const callbackStatusKamera = koffi.register((inEvent, inEventData, inContext) => {
-    if (inEvent === 0x00000303 && activeCamera) {
-        // Kamera memberi tahu akan masuk Auto Power Off -> cegah tidur!
-        try { EdsSendCommand(activeCamera, kEdsCameraCommand_ExtendShutDownTimer, 0); } catch (_) {}
+    if (inEvent === 0x00000303) {
+        // Perpanjang timer anti-tidur untuk SEMUA kamera Canon yang tersambung (Slot 1 & Slot 2)
+        canonCameraRefs.forEach((ref) => {
+            if (ref) {
+                try { EdsSendCommand(ref, kEdsCameraCommand_ExtendShutDownTimer, 0); } catch (_) {}
+            }
+        });
     } else if (inEvent === 0x00000301) {
-        // Kamera mati atau kabel USB terlepas -> tunda 50ms agar aman di luar thread DLL
+        // Salah satu kamera mati atau kabel USB terlepas -> tunda 50ms agar aman di luar thread DLL
         setTimeout(() => tanganiKameraPutus('Kamera mati / kabel USB terlepas'), 50);
     }
     return 0;
 }, koffi.pointer(EdsStateEventHandler));
 
-// Keep-Alive setiap 30 detik agar kamera Canon tidak pernah Auto Power Off saat idle
+// Keep-Alive setiap 30 detik untuk SEMUA unit Canon (Slot 1 & Slot 2 agar yang standby tidak tidur)
 setInterval(() => {
-    if (isEdsdkAvailable && activeCamera && lvInterval === null) {
+    if (!isEdsdkAvailable || !isEdsdkInitialized) return;
+    canonCameraRefs.forEach((ref, idx) => {
+        if (!ref) return;
+        // Jangan ganggu kamera yang sedang streaming Live View aktif
+        if (lvInterval !== null && ref === activeCamera) return;
         try {
-            const err = EdsSendCommand(activeCamera, kEdsCameraCommand_ExtendShutDownTimer, 0);
+            const err = EdsSendCommand(ref, kEdsCameraCommand_ExtendShutDownTimer, 0);
             if (err === 0x00000007 || err === 0x00000061 || err === 0x00002003) {
-                tanganiKameraPutus(`Keep-alive gagal (0x${err.toString(16)})`);
+                if (ref === activeCamera) {
+                    tanganiKameraPutus(`Keep-alive Kamera #${idx + 1} gagal (0x${err.toString(16)})`);
+                } else {
+                    console.warn(`⚠️ [CANON #${idx + 1} STANDBY] Putus (0x${err.toString(16)}), membersihkan slot...`);
+                    try { EdsRelease(ref); } catch (_) {}
+                    canonCameraRefs[idx] = null;
+                    canonCameraMeta[idx] = null;
+                }
             }
         } catch (_) {}
-    }
+    });
 }, 30000);
 
 function hubungkanKamera(forceReinit = false, targetSlot = null) {
@@ -760,7 +808,7 @@ function hubungkanKamera(forceReinit = false, targetSlot = null) {
         lastCanonDiagMsg = "EDSDK.dll tidak dapat dimuat di Windows ini.";
         return false;
     }
-    console.log("🔌 Mencari kamera Canon via USB (Universal EDSDK)...");
+    console.log("🔌 Mencari kamera Canon via USB (Universal Dual EDSDK)...");
     lastCanonDiagMsg = "";
 
     try {
@@ -774,6 +822,7 @@ function hubungkanKamera(forceReinit = false, targetSlot = null) {
             });
             activeCamera = null;
             canonCameraRefs = [null, null];
+            canonCameraMeta = [null, null];
             try { EdsTerminateSDK(); } catch (_) {}
             isEdsdkInitialized = false;
         }
@@ -788,7 +837,6 @@ function hubungkanKamera(forceReinit = false, targetSlot = null) {
             isEdsdkInitialized = true;
         }
 
-        // Segarkan antrean event USB Windows sebelum membaca daftar kamera
         if (typeof EdsGetEvent === 'function') {
             try { EdsGetEvent(); } catch (_) {}
         }
@@ -807,6 +855,7 @@ function hubungkanKamera(forceReinit = false, targetSlot = null) {
             EdsRelease(cameraList[0]);
             activeCamera = null;
             canonCameraRefs = [null, null];
+            canonCameraMeta = [null, null];
             lastCanonDiagMsg = "EDSDK tidak melihat kamera (Count = 0).";
             console.log("⚠️ Tidak ada kamera Canon terdeteksi di jalur EDSDK.");
             return false;
@@ -814,65 +863,108 @@ function hubungkanKamera(forceReinit = false, targetSlot = null) {
 
         console.log(`📸 Terdeteksi ${count[0]} unit Kamera Canon di USB.`);
         const dbSet = safeReadJson(settingsPath, {});
+        const savedSn1 = dbSet.global?.canonBodySerial1 || '';
+        const savedSn2 = dbSet.global?.canonBodySerial2 || '';
+
+        // Kumpulkan kamera yang belum terbuka berdasarkan szPortName (unik per USB, aman untuk 2 seri sama)
+        const openedPorts = new Set(canonCameraMeta.filter(Boolean).map(m => m.portName).filter(Boolean));
+        const newlyOpened = [];
 
         for (let i = 0; i < Math.min(count[0], 2); i++) {
-            if (!canonCameraRefs[i]) {
-                let cam = [null];
-                if (EdsGetChildAtIndex(cameraList[0], i, cam) === 0 && cam[0]) {
-                    // Coba buka sesi hingga 3x jika kamera sempat berstatus DEVICE_BUSY (0x81)
-                    let openErr = -1;
-                    for (let attempt = 0; attempt < 3; attempt++) {
-                        openErr = EdsOpenSession(cam[0]);
-                        if (openErr === 0) break;
-                        if (typeof EdsGetEvent === 'function') { try { EdsGetEvent(); } catch (_) {} }
-                    }
+            let cam = [null];
+            if (EdsGetChildAtIndex(cameraList[0], i, cam) !== 0 || !cam[0]) continue;
 
-                    if (openErr === 0) {
-                        canonCameraRefs[i] = cam[0];
+            const info = bacaDeviceInfoCanon(cam[0]);
+            if (info.portName && openedPorts.has(info.portName)) {
+                // Kamera pada port USB ini sudah terbuka sesinya -> lepas handle duplikat
+                EdsRelease(cam[0]);
+                continue;
+            }
 
-                        // Baca nama bodi kamera (offset 256 pada struct EdsDeviceInfo)
-                        try {
-                            if (typeof EdsGetDeviceInfo === 'function') {
-                                const devInfo = Buffer.alloc(600);
-                                if (EdsGetDeviceInfo(cam[0], devInfo) === 0) {
-                                    const rawDesc = devInfo.subarray(256, 512).toString('utf8').split('\0')[0].trim();
-                                    if (rawDesc) detectedCameraModelName = rawDesc;
-                                }
-                            }
-                        } catch (_) {}
+            let openErr = -1;
+            for (let attempt = 0; attempt < 3; attempt++) {
+                openErr = EdsOpenSession(cam[0]);
+                if (openErr === 0) break;
+                if (typeof EdsGetEvent === 'function') { try { EdsGetEvent(); } catch (_) {} }
+            }
 
-                        // 1 = kEdsCameraStatusCommand_UIUnLock (membuka kunci tombol & layar kamera)
-try { EdsSendStatusCommand(cam[0], 1, 0); } catch (_) {}
+            if (openErr === 0) {
+                const serial = bacaSerialCanon(cam[0]) || info.portName || `UNIT-${i + 1}`;
 
-                        // Daftarkan callback transfer foto, set SaveTo = Host (2), dan lapor kapasitas disk PC
-                        EdsSetObjectEventHandler(cam[0], 0x0200, callbackPenarikFoto, null);
-                        if (typeof EdsSetCameraStateEventHandler === 'function') {
-    EdsSetCameraStateEventHandler(cam[0], 0x00000300, callbackStatusKamera, null);
-}
-try { EdsSendCommand(cam[0], kEdsCameraCommand_ExtendShutDownTimer, 0); } catch (_) {}
-                        const saveTo = Buffer.alloc(4); saveTo.writeUInt32LE(2, 0);
-                        EdsSetPropertyData(cam[0], 0x0000000b, 0, 4, saveTo);
-                        const kapasitasPC = { numberOfFreeClusters: 0x7FFFFFFF, bytesPerSector: 512, reset: 1 };
-                        EdsSetCapacity(cam[0], kapasitasPC);
-
-                        console.log(`✅ Sesi Kamera Canon #${i + 1} (${detectedCameraModelName || 'Canon EOS'}) berhasil dibuka!`);
-                    } else {
-                        lastCanonDiagMsg = `EdsOpenSession ditolak (0x${openErr.toString(16)}) — pastikan EOS Utility / EOS Webcam Utility tidak aktif.`;
-                        console.warn(`⚠️ ${lastCanonDiagMsg}`);
-                        EdsRelease(cam[0]);
-                    }
+                try { EdsSendStatusCommand(cam[0], 1, 0); } catch (_) {} // UIUnLock
+                EdsSetObjectEventHandler(cam[0], 0x0200, callbackPenarikFoto, null);
+                if (typeof EdsSetCameraStateEventHandler === 'function') {
+                    EdsSetCameraStateEventHandler(cam[0], 0x00000300, callbackStatusKamera, null);
                 }
+                try { EdsSendCommand(cam[0], kEdsCameraCommand_ExtendShutDownTimer, 0); } catch (_) {}
+                const saveTo = Buffer.alloc(4); saveTo.writeUInt32LE(2, 0);
+                EdsSetPropertyData(cam[0], 0x0000000b, 0, 4, saveTo);
+                const kapasitasPC = { numberOfFreeClusters: 0x7FFFFFFF, bytesPerSector: 512, reset: 1 };
+                EdsSetCapacity(cam[0], kapasitasPC);
+
+                newlyOpened.push({
+                    ref: cam[0],
+                    meta: { model: info.model, serial, portName: info.portName }
+                });
+                console.log(`✅ Sesi Canon dibuka: ${info.model} | SN/ID: ${serial} | Port: ${info.portName || '-'}`);
+            } else {
+                lastCanonDiagMsg = `EdsOpenSession unit #${i + 1} ditolak (0x${openErr.toString(16)}) — pastikan EOS Utility / EOS Webcam Utility tidak aktif.`;
+                console.warn(`⚠️ ${lastCanonDiagMsg}`);
+                EdsRelease(cam[0]);
             }
         }
         EdsRelease(cameraList[0]);
 
+        // Cocokkan penempatan Slot 1 & Slot 2 berdasarkan Serial Number tersimpan agar 2 Canon seri sama tidak tertukar!
+        if (newlyOpened.length === 2 && !canonCameraRefs[0] && !canonCameraRefs[1]) {
+            if (savedSn1 && newlyOpened[1].meta.serial === savedSn1) {
+                newlyOpened.reverse();
+            } else if (savedSn2 && newlyOpened[0].meta.serial === savedSn2) {
+                newlyOpened.reverse();
+            }
+        }
+
+        newlyOpened.forEach(({ ref, meta }) => {
+            if (!canonCameraRefs[0] && (!savedSn2 || meta.serial !== savedSn2 || canonCameraRefs[1])) {
+                canonCameraRefs[0] = ref;
+                canonCameraMeta[0] = meta;
+            } else if (!canonCameraRefs[1]) {
+                canonCameraRefs[1] = ref;
+                canonCameraMeta[1] = meta;
+            } else if (!canonCameraRefs[0]) {
+                canonCameraRefs[0] = ref;
+                canonCameraMeta[0] = meta;
+            }
+        });
+
+        // Simpan identitas Serial Number kedua bodi ke settings.json (sekali saja saat berubah)
+        if (canonCameraMeta[0] && canonCameraMeta[1]) {
+            if (savedSn1 !== canonCameraMeta[0].serial || savedSn2 !== canonCameraMeta[1].serial) {
+                if (!dbSet.global) dbSet.global = {};
+                dbSet.global.canonBodySerial1 = canonCameraMeta[0].serial;
+                dbSet.global.canonBodySerial2 = canonCameraMeta[1].serial;
+                atomicWriteJson(settingsPath, dbSet);
+            }
+        }
+
         const slotPilihan = targetSlot || (dbSet.global?.activeCameraSlot ? parseInt(dbSet.global.activeCameraSlot) : 1);
         currentActiveCameraSlot = slotPilihan;
 
-        if (slotPilihan === 2 && canonCameraRefs[1]) {
+        const bothCanon = (dbSet.global?.dualCameraEnabled === true &&
+            (dbSet.global?.cameraEngine || 'canon') === 'canon' &&
+            (dbSet.global?.cameraEngine2 || '') === 'canon');
+
+        if (bothCanon && slotPilihan === 2 && canonCameraRefs[1]) {
             activeCamera = canonCameraRefs[1];
-        } else {
+            detectedCameraModelName = `${canonCameraMeta[1]?.model || 'Canon EOS'} (#2)`;
+        } else if (canonCameraRefs[0]) {
             activeCamera = canonCameraRefs[0];
+            detectedCameraModelName = canonCameraMeta[0]?.model || 'Canon EOS';
+        } else if (canonCameraRefs[1]) {
+            activeCamera = canonCameraRefs[1];
+            detectedCameraModelName = canonCameraMeta[1]?.model || 'Canon EOS';
+        } else {
+            activeCamera = null;
         }
 
         if (activeCamera) canonUsingDccFallback = false;
@@ -958,30 +1050,52 @@ function stopLiveView() {
 // 4. 🖥️ PEMBUATAN WINDOW APLIKASI (ELECTRON)
 // =======================================================
 function createWindow () {
+  let startUrl = 'http://localhost:3000/event-manager.html';
+  let isAutoKiosk = false;
+
+  try {
+      const cfg = safeReadJson(settingsPath, {});
+      const autoOn = cfg.global?.autoLaunchEnabled === true;
+      const autoEventId = (cfg.global?.autoLaunchEventId || '').trim();
+
+      if (autoOn && autoEventId) {
+          const evData = safeReadJson(eventsPath, { events: [] });
+          const foundEvent = (evData.events || []).find(e => e.id === autoEventId);
+          if (foundEvent) {
+              activeEvent = foundEvent;
+              startUrl = 'http://localhost:3000/idle.html';
+              isAutoKiosk = true;
+              console.log(`🚀 [AUTO-LAUNCH] Langsung masuk ke Idle Screen: "${foundEvent.judul}" (Fullscreen)`);
+          } else {
+              console.warn(`⚠️ [AUTO-LAUNCH] Event "${autoEventId}" tidak ditemukan, membuka Event Manager.`);
+          }
+      }
+  } catch (e) {
+      console.warn('⚠️ [AUTO-LAUNCH] Gagal membaca setelan:', e.message);
+  }
+
   const win = new BrowserWindow({
-    width: 1280, 
+    width: 1280,
     height: 720,
+    fullscreen: isAutoKiosk,
     title: "Lacasaphoto Booth",
-    
-    // --- [BARU] AKTIFKAN FRAMELESS ---
-    frame: false, // Menghilangkan bingkai atas Windows (X, Maximize, Minimize)
-    
-    show: false, // Tahan (sembunyikan) jendela saat pertama kali proses load
-    backgroundColor: '#ffffff', // Beri warna dasar agar tidak ada kilatan hitam
-    
-    webPreferences: { 
-        nodeIntegration: true, 
-        contextIsolation: false 
+    frame: false,
+    show: false,
+    backgroundColor: '#ffffff',
+    webPreferences: {
+        nodeIntegration: true,
+        contextIsolation: false
     }
   });
-  
+
   win.setMenuBarVisibility(false);
-  win.loadURL('http://localhost:3000/event-manager.html'); 
-  hubungkanKamera(); 
-  
-  // 2. TAMBAHKAN BLOK EVENT INI
-  // Munculkan jendela hanya ketika HTML & CSS sudah siap 100% di belakang layar
+  win.loadURL(startUrl);
+  hubungkanKamera();
+
   win.once('ready-to-show', () => {
+      if (isAutoKiosk) {
+          win.setFullScreen(true);
+      }
       win.show();
   });
 }
@@ -1228,6 +1342,15 @@ expressApp.delete('/api/events/:id', (req, res) => {
         let data = JSON.parse(fs.readFileSync(eventsPath, 'utf8'));
         data.events = data.events.filter(e => e.id !== req.params.id);
         fs.writeFileSync(eventsPath, JSON.stringify(data, null, 2));
+
+        // Jika event yang dihapus sedang disetel sebagai Auto-Launch, matikan otomatis
+        const cfg = safeReadJson(settingsPath, {});
+        if (cfg.global && cfg.global.autoLaunchEventId === req.params.id) {
+            cfg.global.autoLaunchEnabled = false;
+            cfg.global.autoLaunchEventId = '';
+            atomicWriteJson(settingsPath, cfg);
+        }
+
         res.json({ success: true });
     } catch (e) { res.status(500).json({ success: false }); }
 });
@@ -1264,6 +1387,16 @@ expressApp.get('/api/check-payment-status', (req, res) => {
 
 expressApp.post('/api/confirm-cash-payment', (req, res) => {
     currentTransaction.status = 'paid';
+    const cfgCash = safeReadJson(settingsPath, {});
+    const cashAmt = parseInt(req.body?.amount) || parseInt(cfgCash.global?.qrisPriceStatic) || parseInt(qrisSettings.dynamicPrice) || 35000;
+    catatTransaksiAnalitik({
+        id: currentTransaction.id || `CASH-${Date.now()}`,
+        type: 'session',
+        paymentMethod: 'cash',
+        amount: cashAmt,
+        mode: activeEvent?.mode || 'photobooth',
+        eventName: activeEvent?.judul || 'Tanpa Event'
+    });
     res.json({ success: true, message: "Pembayaran tunai dikonfirmasi." });
 });
 
@@ -1562,7 +1695,7 @@ expressApp.post('/api/factory-reset', (req, res) => {
         }
 
         // Catatan: Kredensial GDrive (token.json & oauth_credentials.json) TIDAK disentuh/dihapus.
-
+        saveAnalyticsLedger([]);
         console.log("✅ Factory Reset Selesai!");
         res.json({ success: true, message: "Sistem berhasil direset ke Default." });
 
@@ -1919,35 +2052,67 @@ expressApp.post('/api/switch-camera', async (req, res) => {
         atomicWriteJson(settingsPath, settings);
         currentActiveCameraSlot = nextSlot;
 
-        const engineTarget = (nextSlot === 1) ? (settings.global.cameraEngine || 'canon') : (settings.global.cameraEngine2 || 'webcam');
+        const eng1 = (settings.global.cameraEngine || 'canon').toLowerCase();
+        const eng2 = (settings.global.cameraEngine2 || 'webcam').toLowerCase();
+        const engineTarget = (nextSlot === 1) ? eng1 : eng2;
+        const bothCanon = (eng1 === 'canon' && eng2 === 'canon');
         const wasLvRunning = (lvInterval !== null);
 
-        if (wasLvRunning) stopLiveView();
+        if (wasLvRunning) {
+            stopLiveView();
+            latestLvBuffer = null;
+            // Beri jeda 250ms agar EVF kamera sebelumnya tuntas berhenti sebelum kamera tujuan mulai streaming
+            await new Promise(r => setTimeout(r, 250));
+        }
+
+        let switchedCameraInfo = '';
 
         if (engineTarget === 'canon') {
-            // Jika keduanya disetel Canon dan ada 2 bodi Canon tercolok, pindah ke Canon ke-2. Jika hanya 1 Canon, pakai Canon ke-1.
-            const bothCanon = (settings.global.cameraEngine === 'canon' && settings.global.cameraEngine2 === 'canon');
-            if (bothCanon && nextSlot === 2 && canonCameraRefs[1]) {
-                activeCamera = canonCameraRefs[1];
+            if (bothCanon) {
+                // Jika Canon #2 belum terbuka (baru dicolok belakangan), pindai tanpa memutus Canon #1
+                if (nextSlot === 2 && !canonCameraRefs[1]) {
+                    hubungkanKamera(false, 2);
+                } else if (nextSlot === 1 && !canonCameraRefs[0]) {
+                    hubungkanKamera(false, 1);
+                }
+
+                if (nextSlot === 2) {
+                    if (!canonCameraRefs[1]) {
+                        return res.json({
+                            success: false,
+                            message: "Kamera Canon ke-2 belum terdeteksi di USB! Pastikan keduanya menyala lalu klik Scan Ulang Kamera."
+                        });
+                    }
+                    activeCamera = canonCameraRefs[1];
+                    const m2 = canonCameraMeta[1];
+                    switchedCameraInfo = m2 ? `${m2.model} (SN: ${m2.serial})` : 'Canon #2';
+                } else {
+                    activeCamera = canonCameraRefs[0] || canonCameraRefs[1];
+                    const m1 = canonCameraMeta[0];
+                    switchedCameraInfo = m1 ? `${m1.model} (SN: ${m1.serial})` : 'Canon #1';
+                }
             } else {
                 if (!canonCameraRefs[0]) hubungkanKamera(false, nextSlot);
                 else activeCamera = canonCameraRefs[0];
+                switchedCameraInfo = canonCameraMeta[0]?.model || 'Canon EOS';
             }
+
             if (wasLvRunning && activeCamera) startLiveView();
         }
 
-        // Pancarkan sinyal ke seluruh layar (Collage, Photobox, Newspaper, Dashboard) agar Live View langsung berganti!
         io.emit('camera-switched', {
             activeSlot: nextSlot,
             engine: engineTarget,
+            cameraLabel: switchedCameraInfo,
             webcamDeviceId: (nextSlot === 1) ? (settings.global.webcamDeviceId1 || '') : (settings.global.webcamDeviceId2 || '')
         });
 
-        console.log(`🔄 [DUAL CAMERA] Beralih ke Kamera ${nextSlot} (Mesin: ${engineTarget.toUpperCase()})`);
+        console.log(`🔄 [DUAL CAMERA] Beralih ke Kamera ${nextSlot} (${engineTarget.toUpperCase()} ${switchedCameraInfo})`);
         res.json({
             success: true,
             activeSlot: nextSlot,
             engine: engineTarget,
+            cameraLabel: switchedCameraInfo,
             webcamDeviceId: (nextSlot === 1) ? (settings.global.webcamDeviceId1 || '') : (settings.global.webcamDeviceId2 || '')
         });
     } catch (err) {
@@ -2702,7 +2867,7 @@ expressApp.post('/api/generate-sportbooth', async (req, res) => {
             savedFileUrls.push(`/uploads/${lockedSessionId}/${outName}`);
             savedFilePaths.push(outPath);
         }
-
+        catatSesiSelesaiKeAnalitik(lockedSessionId, 'sportbooth');
         res.json({
             success: true,
             files: savedFileUrls,
@@ -2952,7 +3117,7 @@ const lockedSessionId = req.body.sessionId || activeSessionId;
 
         const localFallbackUrl = `http://${getLocalIP()}:3000/uploads/${lockedSessionId}/${outputName}`;
         const initialLink = instantDriveLink || (isOnlineMode && targetRootFolderId ? "processing" : localFallbackUrl);
-
+        catatSesiSelesaiKeAnalitik(lockedSessionId, activeEvent?.mode || req.body.mode || 'photobooth');
         // Simpan sebagai Sesi Terakhir untuk tombol "QR Foto Terakhir" di idle.html
         simpanSesiTerakhir({
             sessionId: lockedSessionId,
@@ -3212,12 +3377,12 @@ const mirrorFilter = (isMirrored && !isWebcamFrames && !isFallback) ? 'hflip,' :
 // 10. 🖨️ MESIN PRINTER & MANAJEMEN GALERI
 // =======================================================
 expressApp.get('/api/get-printers', (req, res) => {
-    exec('powershell -Command "Get-CimInstance Win32_Printer | Select-Object -ExpandProperty Name"', (error, stdout) => {
+    exec('powershell -NoProfile -Command "Get-CimInstance Win32_Printer | Select-Object -ExpandProperty Name"', { timeout: 6000 }, (error, stdout) => {
         if (error) {
-            exec('wmic printer get name', (err2, stdout2) => {
-                 if (err2) return res.json({ success: false, printers: [] });
-                 let printers = stdout2.split('\n').map(p => p.trim()).filter(p => p && p.toLowerCase() !== 'name');
-                 return res.json({ success: true, printers });
+            exec('wmic printer get name', { timeout: 5000 }, (err2, stdout2) => {
+                if (err2) return res.json({ success: false, printers: [] });
+                let printers = stdout2.split('\n').map(p => p.trim()).filter(p => p && p.toLowerCase() !== 'name');
+                return res.json({ success: true, printers });
             });
             return;
         }
@@ -3785,6 +3950,8 @@ expressApp.delete('/api/qr-history/:id', (req, res) => {
             delete map[targetId];
             atomicWriteJson(sessionLinksPath, map);
         }
+        if (typeof io !== 'undefined') io.emit('qr-history-updated');
+        
         res.json({ success: true });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
@@ -3798,9 +3965,188 @@ expressApp.post('/api/qr-history/clear', (req, res) => {
         if (req.body?.clearLastSession !== false && fs.existsSync(lastSessionPath)) {
             try { fs.unlinkSync(lastSessionPath); } catch (_) {}
         }
+        if (typeof io !== 'undefined') io.emit('qr-history-updated');
         res.json({ success: true, message: 'Semua riwayat QR Drive berhasil dibersihkan!' });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
+    }
+});
+// =========================================================================
+// 🖥️ LAYAR MONITOR KEDUA: LIVE 4 QR SESI TERAKHIR (REAL-TIME DISPLAY)
+// =========================================================================
+let qrDisplayWindow = null;
+
+function bukaJendelaQrDisplay() {
+    try {
+        const electronMod = require('electron');
+        const WinClass = electronMod.BrowserWindow;
+        const screenMod = electronMod.screen;
+        if (!WinClass || !screenMod) return false;
+
+        if (qrDisplayWindow && !qrDisplayWindow.isDestroyed()) {
+            if (qrDisplayWindow.isMinimized()) qrDisplayWindow.restore();
+            qrDisplayWindow.focus();
+            return true;
+        }
+
+        const displays = screenMod.getAllDisplays();
+        const primary = screenMod.getPrimaryDisplay();
+        const externalDisplay = displays.find(d => d.id !== primary.id);
+        const hasSecond = Boolean(externalDisplay);
+
+        const winOpts = {
+            title: 'Lacasabooth - Layar QR Sesi Terakhir',
+            width: hasSecond ? externalDisplay.bounds.width : 1140,
+            height: hasSecond ? externalDisplay.bounds.height : 680,
+            x: hasSecond ? externalDisplay.bounds.x : undefined,
+            y: hasSecond ? externalDisplay.bounds.y : undefined,
+            frame: false,
+            autoHideMenuBar: true,
+            backgroundColor: '#fdfbf7',
+            show: false,
+            webPreferences: {
+                nodeIntegration: false,
+                contextIsolation: true
+            }
+        };
+
+        qrDisplayWindow = new WinClass(winOpts);
+        qrDisplayWindow.loadURL('http://localhost:3000/qr-display.html');
+
+        qrDisplayWindow.once('ready-to-show', () => {
+            if (!qrDisplayWindow || qrDisplayWindow.isDestroyed()) return;
+            if (hasSecond) {
+                qrDisplayWindow.setBounds(externalDisplay.bounds);
+                qrDisplayWindow.setFullScreen(true);
+            }
+            qrDisplayWindow.show();
+        });
+
+        qrDisplayWindow.on('closed', () => {
+            qrDisplayWindow = null;
+            if (typeof io !== 'undefined') {
+                io.emit('qr-monitor-status', { open: false });
+            }
+        });
+
+        if (typeof io !== 'undefined') {
+            io.emit('qr-monitor-status', { open: true, hasSecondMonitor: hasSecond });
+        }
+        return true;
+    } catch (err) {
+        console.error('❌ [QR MONITOR ERROR]:', err.message);
+        return false;
+    }
+}
+
+function tutupJendelaQrDisplay() {
+    if (qrDisplayWindow && !qrDisplayWindow.isDestroyed()) {
+        qrDisplayWindow.close();
+    }
+    qrDisplayWindow = null;
+}
+
+// Ambil 4 QR terbaru beserta gambar QR siap tampil (100% jalan tanpa CDN)
+expressApp.get('/api/qr-display-latest', async (req, res) => {
+    try {
+        const map = safeReadJson(sessionLinksPath, {});
+        const settings = safeReadJson(settingsPath, {});
+        const theme = settings.global?.theme || 'theme-pop-art';
+
+        const top4 = Object.entries(map)
+            .map(([key, val]) => ({
+                id: key,
+                sessionId: val.sessionId || key,
+                label: val.label || key,
+                driveLink: val.driveLink || '',
+                fileUrl: val.fileUrl || '',
+                photoCount: val.photoCount || 1,
+                type: val.type || (key.startsWith('BATCH-') ? 'batch' : 'session'),
+                updatedAt: val.updatedAt || 0
+            }))
+            .filter(it => it.driveLink && it.driveLink.startsWith('https://'))
+            .sort((a, b) => b.updatedAt - a.updatedAt)
+            .slice(0, 4);
+
+        const itemsWithQr = await Promise.all(top4.map(async (it) => {
+            let qrDataUrl = '';
+            try {
+                qrDataUrl = await waQrGenerator.toDataURL(it.driveLink, {
+                    width: 320,
+                    margin: 1,
+                    errorCorrectionLevel: 'M',
+                    color: { dark: '#0f172a', light: '#ffffff' }
+                });
+            } catch (_) {}
+            return { ...it, qrDataUrl };
+        }));
+
+        res.json({ success: true, theme, items: itemsWithQr });
+    } catch (err) {
+        res.json({ success: false, theme: 'theme-pop-art', items: [], message: err.message });
+    }
+});
+
+// Cek status jendela & jumlah monitor terdeteksi
+expressApp.get('/api/qr-monitor/status', (req, res) => {
+    let monitorCount = 1;
+    try {
+        monitorCount = require('electron').screen.getAllDisplays().length;
+    } catch (_) {}
+    const isOpen = Boolean(qrDisplayWindow && !qrDisplayWindow.isDestroyed());
+    res.json({ success: true, open: isOpen, monitorCount, hasSecondMonitor: monitorCount > 1 });
+});
+
+// Buka atau tutup jendela Monitor Kedua
+expressApp.post('/api/qr-monitor/toggle', (req, res) => {
+    const wantOpen = req.body?.enabled === true;
+    if (wantOpen) bukaJendelaQrDisplay();
+    else tutupJendelaQrDisplay();
+
+    let monitorCount = 1;
+    try {
+        monitorCount = require('electron').screen.getAllDisplays().length;
+    } catch (_) {}
+    const isOpen = Boolean(qrDisplayWindow && !qrDisplayWindow.isDestroyed());
+    res.json({ success: true, open: isOpen, monitorCount, hasSecondMonitor: monitorCount > 1 });
+});
+
+// Toggle Layar Penuh di jendela QR
+expressApp.post('/api/qr-monitor/fullscreen', (req, res) => {
+    if (qrDisplayWindow && !qrDisplayWindow.isDestroyed()) {
+        const nextFs = !qrDisplayWindow.isFullScreen();
+        qrDisplayWindow.setFullScreen(nextFs);
+        return res.json({ success: true, fullscreen: nextFs });
+    }
+    res.json({ success: false });
+});
+
+// Pindahkan jendela QR ke monitor berikutnya (jika ada 2+ monitor)
+expressApp.post('/api/qr-monitor/switch-screen', (req, res) => {
+    try {
+        if (!qrDisplayWindow || qrDisplayWindow.isDestroyed()) {
+            return res.json({ success: false, message: 'Jendela QR belum aktif.' });
+        }
+        const screenMod = require('electron').screen;
+        const displays = screenMod.getAllDisplays();
+        if (displays.length < 2) {
+            return res.json({ success: false, message: 'Hanya terdeteksi 1 monitor saat ini.' });
+        }
+
+        const currentDisp = screenMod.getDisplayMatching(qrDisplayWindow.getBounds());
+        const currIdx = displays.findIndex(d => d.id === currentDisp.id);
+        const nextDisp = displays[(currIdx + 1) % displays.length];
+
+        const wasFs = qrDisplayWindow.isFullScreen();
+        if (wasFs) qrDisplayWindow.setFullScreen(false);
+        qrDisplayWindow.setBounds(nextDisp.bounds);
+        if (wasFs) setTimeout(() => {
+            if (qrDisplayWindow && !qrDisplayWindow.isDestroyed()) qrDisplayWindow.setFullScreen(true);
+        }, 120);
+
+        res.json({ success: true, movedTo: nextDisp.id });
+    } catch (err) {
+        res.json({ success: false, message: err.message });
     }
 });
 // =======================================================
@@ -4092,27 +4438,25 @@ expressApp.get('/api/sys-status', async (req, res) => {
             isCamConnected = await cekKameraUsbUniversal(currentEngine);
         }
 
-        let sessionsToday = 0;
-        let history = {};
+        const nowParts = getLocalDateParts();
+     const ledger = readAnalyticsLedger();
+     let sessionsToday = 0;
+     let revenueToday = 0;
+     let history = {};
 
-        if (fs.existsSync(uploadDir)) {
-            const items = fs.readdirSync(uploadDir);
-            const todayStr = new Date().toISOString().split('T')[0];
-
-            items.forEach(item => {
-                const itemPath = path.join(uploadDir, item);
-                if (fs.statSync(itemPath).isDirectory() && (item.startsWith('COL-') || item.startsWith('SS-') || item.startsWith('EVT-') || item.startsWith('NEWS-') || item.startsWith('FB-') || item.startsWith('AIBOOTH-'))) {
-                    const stats = fs.statSync(itemPath);
-                    const dateStr = stats.mtime.toISOString().split('T')[0];
-
-                    if (dateStr === todayStr) sessionsToday++;
-                    if (!history[dateStr]) history[dateStr] = 0;
-                    history[dateStr]++;
-                }
-            });
-        }
+     ledger.forEach(r => {
+         const amt = parseInt(r.amount) || 0;
+         if (r.dateKey === nowParts.dateKey) {
+             revenueToday += amt;
+             if (r.type === 'session') sessionsToday++;
+         }
+         if (r.type === 'session' && r.dateKey) {
+             history[r.dateKey] = (history[r.dateKey] || 0) + 1;
+         }
+     });
 
         res.json({
+            revenueToday,
             cameraConnected: isCamConnected,
             cameraModel: detectedCameraModelName || currentEngine.toUpperCase(),
             cameraMismatch: latestCameraMismatch,
@@ -4134,17 +4478,37 @@ expressApp.get('/api/rescan-camera', async (req, res) => {
         const currentEngine = (cfg?.global?.cameraEngine || 'canon').toLowerCase();
         console.log(`[SISTEM] Meminta deteksi ulang kamera (Mode: ${currentEngine.toUpperCase()})...`);
 
-        if (currentEngine === 'canon') {
+        const isDual = cfg?.global?.dualCameraEnabled === true;
+        const eng2 = (cfg?.global?.cameraEngine2 || '').toLowerCase();
+        const usesCanon = (currentEngine === 'canon') || (isDual && eng2 === 'canon');
+
+        if (usesCanon) {
             canonUsingDccFallback = false;
             await matikanDccDaemon();
             hubungkanKamera(true);
 
             setTimeout(async () => {
                 if (activeCamera !== null) {
-                    res.json({
-                        success: true,
-                        message: `✅ Berhasil! ${detectedCameraModelName || 'Kamera Canon EOS'} (Native EDSDK) terhubung & siap digunakan.`
-                    });
+                    const activeCount = canonCameraRefs.filter(Boolean).length;
+                    if (activeCount >= 2) {
+                        const c1 = canonCameraMeta[0];
+                        const c2 = canonCameraMeta[1];
+                        res.json({
+                            success: true,
+                            canonCount: activeCount,
+                            message: `✅ Terhubung 2 Kamera Canon sekaligus!\n• Kamera 1: ${c1?.model || 'Canon'} (SN: ${c1?.serial || '-'})\n• Kamera 2: ${c2?.model || 'Canon'} (SN: ${c2?.serial || '-'})`
+                        });
+                    } else {
+                        const c1 = canonCameraMeta[0] || canonCameraMeta[1];
+                        const extraNote = (isDual && currentEngine === 'canon' && eng2 === 'canon')
+                            ? `\n⚠️ Mode Dual Canon aktif, tapi baru 1 unit terbaca. Pastikan kamera ke-2 menyala & kabel USB tercolok.`
+                            : '';
+                        res.json({
+                            success: true,
+                            canonCount: activeCount,
+                            message: `✅ Berhasil! ${c1?.model || detectedCameraModelName || 'Kamera Canon EOS'} (SN: ${c1?.serial || '-'}) terhubung.${extraNote}`
+                        });
+                    }
                     return;
                 }
 
@@ -4405,6 +4769,302 @@ expressApp.post('/api/settings/qris', (req, res) => {
     res.json({ success: true, message: 'Pengaturan QRIS disimpan & Tunnel aktif!', data: qrisSettings });
 });
 // =======================================================
+// 📊 MESIN ANALITIK & REKAP OMZET PERMANEN (LOKAL WIB)
+// =======================================================
+const analyticsLedgerPath = path.join(userDataPath, 'analytics_ledger.json');
+const pendingOrderMeta = {}; // Menyimpan metadata order QRIS Dinamis sementara sebelum lunas
+
+function getLocalDateParts(ts = Date.now()) {
+    const d = new Date(ts);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return {
+        dateKey: `${yyyy}-${mm}-${dd}`,
+        monthKey: `${yyyy}-${mm}`,
+        timeStr: `${hh}:${mi}`
+    };
+}
+
+function readAnalyticsLedger() {
+    const data = safeReadJson(analyticsLedgerPath, []);
+    return Array.isArray(data) ? data : [];
+}
+
+function saveAnalyticsLedger(list) {
+    // Simpan maksimal 10.000 catatan terakhir agar file tetap cepat & ringan
+    const trimmed = list.length > 10000 ? list.slice(0, 10000) : list;
+    atomicWriteJson(analyticsLedgerPath, trimmed);
+}
+
+function catatTransaksiAnalitik(entry) {
+    try {
+        if (!entry || !entry.id) return false;
+        const ledger = readAnalyticsLedger();
+        // Anti duplikat (jika webhook dan polling sama-sama melaporkan lunas)
+        if (ledger.some(item => item.id === entry.id)) return false;
+
+        const ts = entry.timestamp || Date.now();
+        const parts = getLocalDateParts(ts);
+
+        const record = {
+            id: String(entry.id),
+            sessionId: entry.sessionId || null,
+            timestamp: ts,
+            dateKey: parts.dateKey,
+            monthKey: parts.monthKey,
+            timeStr: parts.timeStr,
+            type: entry.type || 'session', // 'session' | 'extra_print'
+            paymentMethod: entry.paymentMethod || 'free', // 'qris_dynamic' | 'qris_static' | 'cash' | 'voucher' | 'free'
+            gateway: entry.gateway || '',
+            amount: Math.max(0, parseInt(entry.amount) || 0),
+            baseAmount: Math.max(0, parseInt(entry.baseAmount ?? entry.amount) || 0),
+            discountCode: entry.discountCode || '',
+            discountAmount: Math.max(0, parseInt(entry.discountAmount) || 0),
+            mode: entry.mode || activeEvent?.mode || 'photobooth',
+            eventName: entry.eventName || activeEvent?.judul || 'Tanpa Event'
+        };
+
+        ledger.unshift(record);
+        saveAnalyticsLedger(ledger);
+        return true;
+    } catch (e) {
+        console.error('❌ [ANALYTICS ERROR]:', e.message);
+        return false;
+    }
+}
+
+function catatQrisDinamisLunas(orderId, fallbackNominal = null) {
+    if (!orderId) return;
+    const meta = pendingOrderMeta[orderId] || {};
+    const isExtra = meta.isExtraPrint ?? String(orderId).startsWith('EXTRAPRINT-');
+    const amountFinal = meta.amount !== undefined
+        ? meta.amount
+        : (fallbackNominal ? parseInt(fallbackNominal) : parseInt(isExtra ? (qrisSettings.dynamicExtraPrice || 15000) : (qrisSettings.dynamicPrice || 35000)));
+
+    catatTransaksiAnalitik({
+        id: orderId,
+        type: isExtra ? 'extra_print' : 'session',
+        paymentMethod: 'qris_dynamic',
+        gateway: meta.gateway || qrisSettings.gateway || '',
+        amount: amountFinal,
+        baseAmount: meta.baseAmount || amountFinal,
+        discountCode: meta.discountCode || '',
+        discountAmount: meta.discountAmount || 0,
+        mode: meta.mode || activeEvent?.mode || 'photobooth',
+        eventName: meta.eventName || activeEvent?.judul || 'Tanpa Event'
+    });
+    delete pendingOrderMeta[orderId];
+}
+
+function catatSesiSelesaiKeAnalitik(sessionId, modeOverride = null) {
+    try {
+        if (!sessionId) return;
+        const ledger = readAnalyticsLedger();
+        const modeFinal = modeOverride || activeEvent?.mode || 'photobooth';
+        const eventFinal = activeEvent?.judul || 'Tanpa Event';
+
+        // 1. Jika sesi ini sudah tercatat sebelumnya, lewati
+        if (ledger.some(r => r.sessionId === sessionId || r.id === `SESS-${sessionId}`)) return;
+
+        // 2. Cocokkan dengan pembayaran QRIS Dinamis / Voucher / Cash yang baru masuk (maks 25 menit terakhir) dan belum dikaitkan ke sesi
+        const now = Date.now();
+        const matchIdx = ledger.findIndex(r =>
+            r.type === 'session' &&
+            !r.sessionId &&
+            ['qris_dynamic', 'voucher', 'cash'].includes(r.paymentMethod) &&
+            (now - (r.timestamp || 0)) <= 25 * 60 * 1000
+        );
+
+        if (matchIdx !== -1) {
+            ledger[matchIdx].sessionId = sessionId;
+            ledger[matchIdx].mode = modeFinal;
+            if (!ledger[matchIdx].eventName || ledger[matchIdx].eventName === 'Tanpa Event') {
+                ledger[matchIdx].eventName = eventFinal;
+            }
+            saveAnalyticsLedger(ledger);
+            return;
+        }
+
+        // 3. Jika bukan QRIS Dinamis / Voucher -> cek apakah event berbayar QRIS Statis atau Event Gratis
+        const isPaidEvent = activeEvent?.payment === 'with_payment';
+        const isStaticQris = (qrisSettings?.type || 'static') === 'static';
+        const cfg = safeReadJson(settingsPath, {});
+        const staticPrice = parseInt(cfg.global?.qrisPriceStatic) || 35000;
+
+        catatTransaksiAnalitik({
+            id: `SESS-${sessionId}`,
+            sessionId,
+            type: 'session',
+            paymentMethod: (isPaidEvent && isStaticQris) ? 'qris_static' : 'free',
+            amount: (isPaidEvent && isStaticQris) ? staticPrice : 0,
+            mode: modeFinal,
+            eventName: eventFinal
+        });
+    } catch (e) {
+        console.warn('⚠️ [ANALYTICS SESI]:', e.message);
+    }
+}
+
+// API Lengkap Laporan Analitik & Keuangan (Harian, Bulanan, & Rincian Transaksi)
+expressApp.get('/api/analytics', (req, res) => {
+    try {
+        const ledger = readAnalyticsLedger();
+        const filterMonth = (req.query.month || 'all').trim(); // 'all' atau 'YYYY-MM'
+        const nowParts = getLocalDateParts();
+
+        const namaBulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        const formatLabelBulan = (mKey) => {
+            const [y, m] = String(mKey || '').split('-');
+            const idx = parseInt(m, 10) - 1;
+            return (y && idx >= 0 && idx < 12) ? `${namaBulan[idx]} ${y}` : mKey;
+        };
+
+        // Kumpulkan daftar bulan yang tersedia untuk dropdown filter
+        const monthSet = new Set([nowParts.monthKey]);
+        ledger.forEach(r => { if (r.monthKey) monthSet.add(r.monthKey); });
+        const availableMonths = [...monthSet].sort((a, b) => b.localeCompare(a)).map(mKey => ({
+            key: mKey,
+            label: formatLabelBulan(mKey)
+        }));
+
+        // Hitung ringkasan global (Hari Ini & Bulan Aktif)
+        const targetMonthForKpi = filterMonth === 'all' ? nowParts.monthKey : filterMonth;
+        const summary = {
+            todayDate: nowParts.dateKey,
+            selectedMonthLabel: filterMonth === 'all' ? formatLabelBulan(nowParts.monthKey) : formatLabelBulan(filterMonth),
+            todayRevenue: 0,
+            todaySessions: 0,
+            todayExtraPrints: 0,
+            monthRevenue: 0,
+            monthSessions: 0,
+            monthPaidSessions: 0,
+            monthFreeVoucher: 0,
+            monthExtraPrints: 0,
+            monthExtraRevenue: 0,
+            totalAllRevenue: 0,
+            totalAllSessions: 0
+        };
+
+        const dailyMap = {};
+        const monthlyMap = {};
+
+        ledger.forEach(r => {
+            const amt = parseInt(r.amount) || 0;
+            const isSession = r.type === 'session';
+            const isExtra = r.type === 'extra_print';
+            const isPaid = amt > 0;
+
+            summary.totalAllRevenue += amt;
+            if (isSession) summary.totalAllSessions++;
+
+            if (r.dateKey === nowParts.dateKey) {
+                summary.todayRevenue += amt;
+                if (isSession) summary.todaySessions++;
+                if (isExtra) summary.todayExtraPrints++;
+            }
+
+            if (r.monthKey === targetMonthForKpi) {
+                summary.monthRevenue += amt;
+                if (isSession) {
+                    summary.monthSessions++;
+                    if (isPaid) summary.monthPaidSessions++;
+                    else summary.monthFreeVoucher++;
+                }
+                if (isExtra) {
+                    summary.monthExtraPrints++;
+                    summary.monthExtraRevenue += amt;
+                }
+            }
+
+            // Rekap Bulanan (selalu semua bulan agar mudah bandingkan antar bulan)
+            const mk = r.monthKey || nowParts.monthKey;
+            if (!monthlyMap[mk]) {
+                monthlyMap[mk] = {
+                    monthKey: mk,
+                    label: formatLabelBulan(mk),
+                    sessions: 0,
+                    paidSessions: 0,
+                    freeVoucherSessions: 0,
+                    extraPrints: 0,
+                    sessionRevenue: 0,
+                    extraRevenue: 0,
+                    totalRevenue: 0
+                };
+            }
+            const mb = monthlyMap[mk];
+            mb.totalRevenue += amt;
+            if (isSession) {
+                mb.sessions++;
+                mb.sessionRevenue += amt;
+                if (isPaid) mb.paidSessions++;
+                else mb.freeVoucherSessions++;
+            } else if (isExtra) {
+                mb.extraPrints++;
+                mb.extraRevenue += amt;
+            }
+
+            // Rekap Harian (ikuti filter bulan jika dipilih)
+            if (filterMonth === 'all' || r.monthKey === filterMonth) {
+                const dk = r.dateKey || nowParts.dateKey;
+                if (!dailyMap[dk]) {
+                    dailyMap[dk] = {
+                        dateKey: dk,
+                        sessions: 0,
+                        paidSessions: 0,
+                        freeVoucherSessions: 0,
+                        extraPrints: 0,
+                        sessionRevenue: 0,
+                        extraRevenue: 0,
+                        totalRevenue: 0
+                    };
+                }
+                const db = dailyMap[dk];
+                db.totalRevenue += amt;
+                if (isSession) {
+                    db.sessions++;
+                    db.sessionRevenue += amt;
+                    if (isPaid) db.paidSessions++;
+                    else db.freeVoucherSessions++;
+                } else if (isExtra) {
+                    db.extraPrints++;
+                    db.extraRevenue += amt;
+                }
+            }
+        });
+
+        const daily = Object.values(dailyMap).sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+        const monthly = Object.values(monthlyMap).sort((a, b) => b.monthKey.localeCompare(a.monthKey));
+        const filteredTransactions = (filterMonth === 'all'
+            ? ledger
+            : ledger.filter(r => r.monthKey === filterMonth)
+        ).slice(0, 150);
+
+        res.json({
+            success: true,
+            summary,
+            availableMonths,
+            daily,
+            monthly,
+            transactions: filteredTransactions
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// Reset Data Analitik
+expressApp.post('/api/analytics/clear', (req, res) => {
+    try {
+        saveAnalyticsLedger([]);
+        res.json({ success: true, message: 'Semua data laporan analitik berhasil dibersihkan!' });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+// =======================================================
 // 🎟️ SISTEM DATABASE VOUCHER & DISKON MASSAL
 // =======================================================
 const vouchersPath = path.join(userDataPath, 'vouchers.json');
@@ -4484,6 +5144,15 @@ expressApp.post('/api/validate-voucher', (req, res) => {
         list[idx].isUsed = true;
         list[idx].usedAt = new Date().toISOString();
         saveVouchers(list);
+        catatTransaksiAnalitik({
+         id: `VCH-${list[idx].code}`,
+         type: 'session',
+         paymentMethod: 'voucher',
+         amount: 0,
+         discountCode: list[idx].code,
+         mode: activeEvent?.mode || 'photobooth',
+         eventName: activeEvent?.judul || 'Tanpa Event'
+     });
     }
 
     res.json({ success: true, voucher: list[idx] });
@@ -4495,7 +5164,8 @@ expressApp.post('/api/vouchers/clear', (req, res) => {
     res.json({ success: true });
 });
 
-function markDiscountUsedIfPending(orderId) {
+function markDiscountUsedIfPending(orderId, paidNominal = null) {
+    catatQrisDinamisLunas(orderId, paidNominal);
     const code = pendingDiscountOrders[orderId];
     if (!code) return;
     let vList = readVouchers();
@@ -4529,7 +5199,9 @@ expressApp.all('/api/payment/qris-dynamic', async (req, res) => {
         // PENTING: Jangan tandai isUsed = true sekarang agar jika halaman di-refresh atau ganti gateway ke DOKU, diskon tetap memotong!
         const rawDiscount = (req.query && req.query.discount) ? req.query.discount : (req.body && req.body.discount ? req.body.discount : "");
         const discountCode = rawDiscount.toString().trim().toUpperCase().replace(/[-_\s]/g, '');
-        
+        let appliedDiscountCode = '';
+        let appliedDiscountAmount = 0;
+
         if (discountCode) {
             let vList = readVouchers();
             const dIdx = vList.findIndex(v => v.code.toUpperCase().replace(/[-_\s]/g, '') === discountCode && v.type === 'discount' && !v.isUsed);
@@ -4537,6 +5209,8 @@ expressApp.all('/api/payment/qris-dynamic', async (req, res) => {
                 const potongan = parseInt(vList[dIdx].amount) || 0;
                 amount = Math.max(1000, basePrice - potongan);
                 pendingDiscountOrders[orderId] = vList[dIdx].code; // Catat untuk dihanguskan saat LUNAS nanti
+                appliedDiscountCode = vList[dIdx].code;
+                appliedDiscountAmount = potongan;
                 console.log(`🏷️ [DISKON AKTIF] Kode ${vList[dIdx].code} diterapkan ke ${qrisSettings.gateway.toUpperCase()}! Harga awal Rp ${basePrice} -> Rp ${amount}`);
             } else {
                 console.log(`⚠️ [DISKON GAGAL] Kode '${rawDiscount}' tidak ditemukan atau sudah terpakai.`);
@@ -4739,6 +5413,16 @@ expressApp.all('/api/payment/qris-dynamic', async (req, res) => {
         const qrImageBase64 = await qrcode.toDataURL(qrString, {
             errorCorrectionLevel: 'H', type: 'image/png', margin: 2, width: 400
         });
+        pendingOrderMeta[orderId] = {
+         isExtraPrint: Boolean(reqAmount),
+         amount,
+         baseAmount: basePrice,
+         discountCode: appliedDiscountCode,
+         discountAmount: appliedDiscountAmount,
+         gateway,
+         mode: activeEvent?.mode || 'photobooth',
+         eventName: activeEvent?.judul || 'Tanpa Event'
+     };
 
         res.json({ 
             success: true, 
@@ -4802,7 +5486,7 @@ expressApp.post('/api/payment/universal-webhook', async (req, res) => {
         if (isLunas && invoiceId) {
             console.log(`[WEBHOOK] ✅ Uang Rp${nominal} masuk dari ${gateway.toUpperCase()}! Order ID: ${invoiceId}`);
             io.emit('payment-success', { orderId: invoiceId, amount: nominal });
-            markDiscountUsedIfPending(invoiceId);
+            markDiscountUsedIfPending(invoiceId, nominal);
         }
 
         // Balas 200 OK agar server gateway berhenti mengirim spam ping
@@ -4996,6 +5680,7 @@ process.on('exit', () => {
 // API MATIKAN SISTEM DARI UI (FORCE QUIT)
 // =======================================================
 expressApp.post('/api/shutdown-system', (req, res) => {
+    tutupJendelaQrDisplay();
     res.json({ success: true, message: "Mematikan sistem..." });
     
     setTimeout(() => {
@@ -5045,9 +5730,11 @@ setInterval(() => {
     isWatchdogBusy = true;
     try {
         const cfg = safeReadJson(settingsPath, {});
-        const engine = cfg?.global?.cameraEngine || 'canon';
+       const engine1 = (cfg?.global?.cameraEngine || 'canon').toLowerCase();
+        const engine2 = (cfg?.global?.cameraEngine2 || '').toLowerCase();
+        const usesCanon = (engine1 === 'canon') || (cfg?.global?.dualCameraEnabled === true && engine2 === 'canon');
 
-        if (engine === 'canon') {
+        if (usesCanon) {
             if (!activeCamera && !canonUsingDccFallback) {
                 const perluReinit = canonNeedsReinit;
                 canonNeedsReinit = false; // Re-init cukup 1x setelah putus, jangan tiap 5 detik

@@ -278,6 +278,65 @@
         .report-table { width: 100%; border-collapse: collapse; margin-top: 10px; background: #fff; border: 2px solid var(--ink); border-radius: 10px; overflow: hidden; }
         .report-table th, .report-table td { border: 1px solid var(--ink); padding: 12px; text-align: left; }
         .report-table th { background: var(--blue); font-weight: 700; }
+        /* === ENHANCED ANALYTICS & REVENUE RECAP === */
+        .kpi-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 22px; }
+        @media (max-width: 1150px) { .kpi-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (max-width: 600px) { .kpi-grid-4 { grid-template-columns: 1fr; } }
+
+        .kpi-card {
+            background: var(--paper-white); border: var(--doodle-border, 3px solid var(--ink));
+            border-radius: 20px; padding: 18px 20px; box-shadow: 5px 5px 0px var(--ink);
+            display: flex; flex-direction: column; gap: 4px;
+        }
+        body.theme-dark .kpi-card { border: 2px solid #f5d0dc; box-shadow: 0 10px 25px rgba(219, 112, 147, 0.10); }
+        .kpi-label { font-size: 0.82rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px; }
+        .kpi-value { font-size: 1.65rem; font-weight: 700; color: var(--ink); line-height: 1.2; }
+        .kpi-sub { font-size: 0.8rem; font-weight: 600; color: #475569; margin-top: 2px; }
+
+        .analytic-toolbar {
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 10px; flex-wrap: wrap; margin-bottom: 18px;
+        }
+        .analytic-subtabs { display: flex; gap: 8px; flex-wrap: wrap; }
+        .analytic-tab-btn {
+            padding: 8px 16px; border-radius: 50px; border: 2px solid var(--ink);
+            background: var(--paper-white); color: var(--ink); font-weight: 700;
+            font-size: 0.86rem; cursor: pointer; transition: 0.18s;
+        }
+        .analytic-tab-btn.active { background: var(--ink); color: var(--paper-white); }
+        body.theme-dark .analytic-tab-btn { border-color: #f5d0dc; }
+        body.theme-dark .analytic-tab-btn.active {
+            background: linear-gradient(135deg, #ec9ab5, #db7093); border-color: #db7093; color: #ffffff;
+        }
+
+        .analytic-chart-wrap {
+            display: flex; align-items: flex-end; gap: 10px; height: 170px;
+            padding: 16px 12px 8px 12px; background: var(--bg-color);
+            border: 2px dashed var(--ink); border-radius: 16px;
+            overflow-x: auto; margin-bottom: 18px;
+        }
+        body.theme-dark .analytic-chart-wrap { border-color: #eeb4c7; }
+        .chart-col {
+            flex: 1; min-width: 54px; height: 100%; display: flex; flex-direction: column;
+            align-items: center; justify-content: flex-end; gap: 5px;
+        }
+        .chart-val { font-size: 0.68rem; font-weight: 700; color: #475569; white-space: nowrap; }
+        .chart-bar {
+            width: 100%; max-width: 38px; min-height: 6px; border-radius: 8px 8px 3px 3px;
+            background: linear-gradient(180deg, #10b981, #059669); transition: height 0.35s ease;
+        }
+        body.theme-dark .chart-bar { background: linear-gradient(180deg, #ec9ab5, #db7093); }
+        .chart-lbl { font-size: 0.72rem; font-weight: 700; color: var(--ink); white-space: nowrap; }
+
+        .pay-badge {
+            display: inline-block; padding: 3px 10px; border-radius: 50px;
+            font-size: 0.74rem; font-weight: 700; white-space: nowrap;
+        }
+        .pay-badge.qris-dyn { background: #dcfce7; color: #15803d; }
+        .pay-badge.qris-stat { background: #e0f2fe; color: #0369a1; }
+        .pay-badge.cash { background: #fef9c3; color: #a16207; }
+        .pay-badge.voucher { background: #f3e8ff; color: #7e22ce; }
+        .pay-badge.free { background: #f1f5f9; color: #475569; }
 
         .guide-box { background: var(--pink); border: 2px solid var(--ink); padding: 15px; border-radius: 10px; margin-bottom: 15px; font-size: 0.85rem; color: #333; line-height: 1.5;}
         .guide-box h4 { margin: 0 0 5px 0; font-size: 1rem; color: var(--ink); }
@@ -529,6 +588,29 @@
                     <button id="btn-scan-kamera" onclick="scanKameraUSB()" class="btn-primary" style="background: var(--ink); color: white; padding: 8px; font-size: 0.9rem;">🔄 Scan Ulang Kamera</button>
                 </div>
             </div>
+            <!-- KOTAK PENGATURAN AUTO-LAUNCH EVENT (MODE KIOSK OTOMATIS) -->
+            <div class="card" style="margin-bottom: 25px; border: 3px solid var(--ink); background: var(--yellow);">
+                <div class="card-header" style="border-bottom-color: var(--ink);">🚀 Auto-Launch Event (Mode Kiosk Layar Penuh)</div>
+                <div class="form-group" style="background: rgba(255,255,255,0.88); padding: 15px; border-radius: 12px; border: 2px dashed var(--ink); margin-bottom: 0;">
+                    <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: bold; color: var(--ink); margin-bottom: 0;">
+                        <input type="checkbox" id="sys-autoLaunchEnabled" style="width: 20px; height: 20px; accent-color: #0f766e; cursor: pointer;" onchange="toggleAutoLaunchInput()">
+                        Langsung masuk ke Idle Screen (Layar Penuh) saat aplikasi dibuka
+                    </label>
+
+                    <div id="auto-launch-container" style="display: none; margin-top: 15px; border-top: 1.5px dashed #cbd5e1; padding-top: 14px;">
+                        <div class="form-group" style="margin-bottom: 8px;">
+                            <label style="font-size: 0.9rem;">Pilih Event yang Akan Langsung Dibuka:</label>
+                            <select id="sys-autoLaunchEventId" style="font-weight: 700; background: var(--paper-white);">
+                                <option value="">-- Pilih Event --</option>
+                            </select>
+                        </div>
+                        <small style="display: block; font-size: 0.78rem; color: #475569; line-height: 1.45;">
+                            💡 Saat aplikasi dinyalakan, sistem akan melewati Event Manager dan langsung membuka layar <b>Touch to Start</b> dalam mode <b>Layar Penuh</b>.<br>
+                            *Untuk mematikan fitur ini nanti, keluar dari layar Idle seperti biasa lalu nonaktifkan centang di atas.
+                        </small>
+                    </div>
+                </div>
+            </div>
 <!-- KOTAK PENGATURAN KEAMANAN PIN -->
 <div class="card" style="margin-bottom: 25px; border: 3px solid var(--ink); background: var(--pink);">
     <div class="card-header" style="border-bottom-color: var(--ink);">🔒 Keamanan Admin (PIN)</div>
@@ -619,13 +701,13 @@
                     <div class="form-group">
                         <label>Mesin / SDK Kamera Utama</label>
                         <select id="sys-cameraEngine" onchange="ubahEngineKameraUI();">
-                           <option value="canon">📸 Canon EOS (Native EDSDK)</option>
-<option value="sony">📷 Sony Alpha (Native CrSDK USB)</option>
-<option value="lumix">🎥 Panasonic Lumix (USB Tether / UVC)</option>
-<option value="fujifilm">🎞️ Fujifilm X-Series (Native USB)</option>
-<option value="nikon">🔭 Nikon DSLR / Z (Native USB)</option>
-<option value="webcam">📹 Webcam / Capture Card (UVC)</option>
-</select>
+                            <option value="canon">📸 Canon EOS (Native EDSDK)</option>
+                            <option value="sony">📷 Sony Alpha (Native CrSDK USB)</option>
+                            <option value="lumix">🎥 Panasonic Lumix (USB Tether / UVC)</option>
+                            <option value="fujifilm">🎞️ Fujifilm X-Series (Native USB)</option>
+                            <option value="nikon">🔭 Nikon DSLR / Z (Native USB)</option>
+                            <option value="webcam">📹 Webcam / Capture Card (UVC)</option>
+                        </select>
                         <select id="sys-webcamDeviceId1" style="margin-top: 6px; font-size: 0.82rem; display: none;"></select>
                         <p id="info-status-kamera-sdk" style="font-size: 0.8rem; color: #0f766e; font-weight: 700; margin-top: 6px;">
                             🔌 Pilih merk kamera yang terhubung.
@@ -654,7 +736,7 @@
 
                         <div id="box-dual-camera-settings" style="display: none; margin-top: 12px; border-top: 1.5px dashed #eeb4c7; padding-top: 10px;">
                           <label style="font-size: 0.85rem; color: #9e4261;">Pilih Kamera ke-2 (Sudut Kedua):</label>
-<select id="sys-cameraEngine2" style="font-weight: bold; margin-bottom: 10px;">
+<select id="sys-cameraEngine2" style="font-weight: bold; margin-bottom: 10px;" onchange="ubahEngineKameraUI();">
     <option value="canon">📸 Canon EOS (Native EDSDK)</option>
     <option value="sony">📷 Sony Alpha (Native CrSDK USB)</option>
     <option value="lumix">🎥 Panasonic Lumix (USB Tether / UVC)</option>
@@ -669,9 +751,12 @@
                                 <input type="checkbox" id="sys-allowLiveCameraSwitch" style="width: 18px; height: 18px; accent-color: #10b981; cursor: pointer;">
                             </label>
 
-                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff; padding: 8px 10px; border-radius: 10px; border: 1.5px solid var(--ink);">
-                                <span id="badge-active-cam-slot" style="font-size: 0.82rem; font-weight: 700; color: #0f766e;">🎥 Aktif: Kamera 1</span>
-                                <button type="button" onclick="gantiKameraDariDashboard()" style="background: var(--ink); color: #fff; border: none; padding: 6px 12px; border-radius: 8px; font-weight: 700; font-size: 0.8rem; cursor: pointer;">⇄ Alihkan Kamera</button>
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; background: #fff; padding: 8px 10px; border-radius: 10px; border: 1.5px solid var(--ink);">
+                                <span id="badge-active-cam-slot" style="font-size: 0.8rem; font-weight: 700; color: #0f766e;">🎥 Aktif: Kamera 1</span>
+                                <div style="display: flex; gap: 6px;">
+                                    <button type="button" onclick="scanKameraUSB()" style="background: var(--yellow); color: var(--ink); border: 1.5px solid var(--ink); padding: 6px 10px; border-radius: 8px; font-weight: 700; font-size: 0.78rem; cursor: pointer;">🔄 Scan</button>
+                                    <button type="button" onclick="gantiKameraDariDashboard()" style="background: var(--ink); color: #fff; border: none; padding: 6px 12px; border-radius: 8px; font-weight: 700; font-size: 0.78rem; cursor: pointer;">⇄ Alihkan</button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1423,6 +1508,20 @@
                         <br><i>Ingin menempelkan QR langsung di kertas hasil cetak? Atur di menu <b>🖼️ Kelola Template</b>.</i>
                     </small>
                 </div>
+            <!-- SAKLAR LAYAR MONITOR KEDUA (4 QR SESI TERAKHIR) -->
+                <div class="form-group" style="background: #f0f9ff; padding: 14px; border-radius: 14px; border: 2px dashed #0ea5e9; margin-top: 14px; margin-bottom: 0;">
+                    <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; margin: 0; font-weight: 700; color: var(--ink);">
+                        <span>🖥️ Aktifkan Layar Monitor Kedua (Tampilkan 4 QR Sesi Terakhir)</span>
+                        <input type="checkbox" id="sys-secondMonitorQr" style="width: 22px; height: 22px; accent-color: #0ea5e9; cursor: pointer;" onchange="toggleLayarQrMonitorKedua(this.checked)">
+                    </label>
+                    <small id="status-second-monitor-qr" style="display: block; margin-top: 6px; font-size: 0.78rem; color: #0369a1;">
+                        Membuka jendela baru khusus monitor kedua untuk tamu scan 4 QR Drive terakhir sambil menunggu cetakan.
+                    </small>
+                    <div id="controls-second-monitor-qr" style="display: none; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
+                        <button type="button" onclick="aksiMonitorKedua('switch-screen')" style="padding: 6px 13px; border-radius: 10px; border: 1.5px solid #0ea5e9; background: #ffffff; color: #0369a1; font-weight: 700; font-size: 0.8rem; cursor: pointer;">⇄ Pindahkan ke Monitor Lain</button>
+                        <button type="button" onclick="aksiMonitorKedua('fullscreen')" style="padding: 6px 13px; border-radius: 10px; border: 1.5px solid #0ea5e9; background: #ffffff; color: #0369a1; font-weight: 700; font-size: 0.8rem; cursor: pointer;">⛶ Layar Penuh / Normal</button>
+                    </div>
+                </div>
             </div>
         </div>
         <div id="tab-whatsapp" class="tab-panel">
@@ -1672,18 +1771,68 @@
             </div>
         </div>
 
-        <!-- TAB ANALITIK -->
+        <!-- TAB ANALITIK & REKAP OMZET -->
         <div id="tab-analytic" class="tab-panel">
             <div class="top-bar">
-                <h2>Laporan Analitik 📊</h2>
-                <p class="tab-desc">Pantau jumlah traffic pelanggan per hari berdasarkan sesi sistem.</p>
+                <h2>Laporan Analitik &amp; Keuangan 📊</h2>
+                <p class="tab-desc">Rekap otomatis jumlah sesi, cetak ekstra, dan total omzet harian maupun bulanan (zona waktu lokal PC).</p>
             </div>
+
+            <!-- 4 KARTU RINGKASAN OMZET -->
+            <div class="kpi-grid-4">
+                <div class="kpi-card" style="background: #ecfdf5;">
+                    <span class="kpi-label">💰 Omzet Hari Ini</span>
+                    <span class="kpi-value" id="kpi-today-rev" style="color: #047857;">Rp 0</span>
+                    <span class="kpi-sub" id="kpi-today-sess">0 sesi selesai hari ini</span>
+                </div>
+                <div class="kpi-card" style="background: #eff6ff;">
+                    <span class="kpi-label" id="kpi-month-title">📆 Omzet Bulan Ini</span>
+                    <span class="kpi-value" id="kpi-month-rev" style="color: #1d4ed8;">Rp 0</span>
+                    <span class="kpi-sub" id="kpi-month-sess">0 sesi berbayar</span>
+                </div>
+                <div class="kpi-card" style="background: #fefce8;">
+                    <span class="kpi-label">🖨️ Cetak Extra (Bulan Ini)</span>
+                    <span class="kpi-value" id="kpi-month-extra-rev" style="color: #a16207;">Rp 0</span>
+                    <span class="kpi-sub" id="kpi-month-extra-cnt">0 transaksi cetak ekstra</span>
+                </div>
+                <div class="kpi-card" style="background: #fdf2f8;">
+                    <span class="kpi-label">🎟️ Voucher / Gratis</span>
+                    <span class="kpi-value" id="kpi-month-free" style="color: #9e4261;">0 Sesi</span>
+                    <span class="kpi-sub" id="kpi-all-rev">Total seluruh waktu: Rp 0</span>
+                </div>
+            </div>
+
+            <!-- BAR FILTER BULAN, SUB-TAB, & EXPORT EXCEL -->
             <div class="card">
-                <div class="card-header">Riwayat Sesi Tersimpan</div>
-                <table class="report-table">
-                    <thead><tr><th>Tanggal</th><th>Total Sesi Foto</th></tr></thead>
-                    <tbody id="table-analytic-body"><tr><td colspan="2" style="text-align: center;">Memuat data...</td></tr></tbody>
-                </table>
+                <div class="analytic-toolbar">
+                    <div class="analytic-subtabs">
+                        <button type="button" class="analytic-tab-btn active" id="atab-daily" onclick="gantiSubTabAnalitik('daily')">📅 Rekap Harian</button>
+                        <button type="button" class="analytic-tab-btn" id="atab-monthly" onclick="gantiSubTabAnalitik('monthly')">🗓️ Rekap Bulanan</button>
+                        <button type="button" class="analytic-tab-btn" id="atab-detail" onclick="gantiSubTabAnalitik('detail')">🧾 Rincian Transaksi</button>
+                    </div>
+
+                    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                        <select id="analytic-month-filter" onchange="loadAnalyticData()" style="padding: 8px 12px; border-radius: 12px; border: 2px solid var(--ink); font-weight: 700; font-size: 0.85rem; background: #fff; cursor: pointer;">
+                            <option value="all">📅 Semua Bulan</option>
+                        </select>
+                        <button type="button" onclick="exportAnalitikCSV()" style="padding: 8px 14px; border-radius: 12px; border: 2px solid #16a34a; background: #dcfce7; color: #166534; font-weight: 700; font-size: 0.84rem; cursor: pointer;">📥 Export Excel (.csv)</button>
+                        <button type="button" onclick="loadAnalyticData()" style="padding: 8px 12px; border-radius: 12px; border: 2px solid var(--ink); background: #fff; color: var(--ink); font-weight: 700; font-size: 0.84rem; cursor: pointer;">🔄</button>
+                        <button type="button" onclick="resetDataAnalitik()" style="padding: 8px 12px; border-radius: 12px; border: 2px solid #ef4444; background: #fee2e2; color: #b91c1c; font-weight: 700; font-size: 0.84rem; cursor: pointer;">🗑️ Reset</button>
+                    </div>
+                </div>
+
+                <!-- GRAFIK BATANG OMZET (OTOMATIS HARI / BULAN) -->
+                <div id="analytic-chart-container" class="analytic-chart-wrap" style="display: none;"></div>
+
+                <!-- TABEL REKAP -->
+                <div style="overflow-x: auto;">
+                    <table class="report-table">
+                        <thead id="table-analytic-head"></thead>
+                        <tbody id="table-analytic-body">
+                            <tr><td colspan="7" style="text-align: center;">⏳ Memuat data analitik...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
         
@@ -1824,7 +1973,92 @@ function toggleContactAdminInput() {
     const cb = document.getElementById('sys-contactAdminEnabled');
     if (box && cb) box.style.display = cb.checked ? 'block' : 'none';
 }
+function toggleAutoLaunchInput() {
+    const box = document.getElementById('auto-launch-container');
+    const cb = document.getElementById('sys-autoLaunchEnabled');
+    if (box && cb) box.style.display = cb.checked ? 'block' : 'none';
+}
 
+async function muatOpsiEventAutoLaunch(savedEventId = '') {
+    const sel = document.getElementById('sys-autoLaunchEventId');
+    if (!sel) return;
+    try {
+        const res = await fetch('/api/events?t=' + Date.now());
+        const data = await res.json();
+        const events = (data.success && Array.isArray(data.events)) ? data.events : [];
+
+        sel.innerHTML = '<option value="">-- Pilih Event --</option>';
+        events.slice().reverse().forEach(ev => {
+            const opt = document.createElement('option');
+            opt.value = ev.id;
+            const labelPay = ev.payment === 'with_payment' ? 'Berbayar' : 'Gratis';
+            opt.textContent = `${ev.judul} (${(ev.mode || '').toUpperCase()} • ${labelPay})`;
+            sel.appendChild(opt);
+        });
+
+        if (savedEventId && events.some(e => e.id === savedEventId)) {
+            sel.value = savedEventId;
+        }
+    } catch (_) {}
+}
+async function sinkronStatusMonitorKedua() {
+    const cb = document.getElementById('sys-secondMonitorQr');
+    const info = document.getElementById('status-second-monitor-qr');
+    const ctrl = document.getElementById('controls-second-monitor-qr');
+    if (!cb) return;
+    try {
+        const res = await fetch('/api/qr-monitor/status?t=' + Date.now());
+        const data = await res.json();
+        cb.checked = data.open === true;
+        if (ctrl) ctrl.style.display = data.open ? 'flex' : 'none';
+        if (info) {
+            if (data.open) {
+                info.innerHTML = data.hasSecondMonitor
+                    ? `🟢 <b>Aktif!</b> Terdeteksi ${data.monitorCount} monitor — jendela QR tampil di monitor kedua.`
+                    : `🟢 <b>Aktif!</b> Terdeteksi 1 monitor — geser jendela QR ke monitor kedua saat sudah tersambung.`;
+            } else {
+                info.innerHTML = data.hasSecondMonitor
+                    ? `Terdeteksi <b>${data.monitorCount} monitor</b>. Centang saklar di atas untuk langsung menampilkan 4 QR terakhir di monitor kedua.`
+                    : `Membuka jendela baru khusus monitor kedua untuk tamu scan 4 QR Drive terakhir sambil menunggu cetakan.`;
+            }
+        }
+    } catch (_) {}
+}
+
+async function toggleLayarQrMonitorKedua(aktif) {
+    try {
+        const res = await fetch('/api/qr-monitor/toggle', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: aktif })
+        });
+        const data = await res.json();
+        await sinkronStatusMonitorKedua();
+        if (aktif && data.open) {
+            alert(data.hasSecondMonitor
+                ? '✅ Layar 4 QR Terakhir dibuka di Monitor Kedua!'
+                : '✅ Jendela 4 QR Terakhir dibuka! (Seret bagian header ke monitor kedua jika sudah tercolok)');
+        }
+    } catch (_) {
+        alert('❌ Gagal membuka jendela Layar QR Monitor Kedua.');
+    }
+}
+
+async function aksiMonitorKedua(aksi) {
+    try {
+        const res = await fetch(`/api/qr-monitor/${aksi}`, { method: 'POST' });
+        const data = await res.json();
+        if (!data.success && data.message) alert('⚠️ ' + data.message);
+    } catch (_) {}
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    sinkronStatusMonitorKedua();
+    if (typeof io !== 'undefined') {
+        const monSocket = io();
+        monSocket.on('qr-monitor-status', () => sinkronStatusMonitorKedua());
+    }
+});
 function toggleDualPrinterUI() {
     const isDual = document.getElementById('sys-dualPrinterEnabled')?.checked;
     const box2 = document.getElementById('box-printer-2');
@@ -2101,176 +2335,165 @@ function perbaruiTombolLayout(layoutAktif = 'sidebar') {
                 alert("❌ Gagal menyinkronkan data.");
             }
         }
+        window.isSettingsLoaded = false;
         
-        // --- SISTEM PENGATURAN API ---
-        async function muatPengaturan() {
+       async function muatDaftarPrinterBackground(saved4R = "", saved4R_2 = "", savedA4 = "", savedA4_2 = "") {
             try {
                 const resPrinter = await fetch('/api/get-printers?t=' + Date.now());
                 const dataPrinter = await resPrinter.json();
-                const select4R = document.getElementById('sys-printer4R');
-                const selectA4 = document.getElementById('sys-printerA4');
-                
-                select4R.innerHTML = '<option value="">-- Pilih Printer --</option>';
-                selectA4.innerHTML = '<option value="">-- Pilih Printer --</option>';
-                if (dataPrinter.success && dataPrinter.printers.length > 0) {
-                    dataPrinter.printers.forEach(p => {
-                        select4R.innerHTML += `<option value="${p}">${p}</option>`;
-                        selectA4.innerHTML += `<option value="${p}">${p}</option>`;
+                const list = (dataPrinter.success && Array.isArray(dataPrinter.printers)) ? dataPrinter.printers : [];
+
+                const isiDropdownPrinter = (selId, placeholder, fallbackVal) => {
+                    const selEl = document.getElementById(selId);
+                    if (!selEl) return;
+                    const nilaiAktif = selEl.value || fallbackVal || "";
+                    selEl.innerHTML = `<option value="">${placeholder}</option>`;
+                    list.forEach(p => {
+                        const opt = document.createElement('option');
+                        opt.value = p;
+                        opt.textContent = p;
+                        selEl.appendChild(opt);
                     });
-                }
-                const select4R_2 = document.getElementById('sys-printer4R_2');
-if (select4R_2) select4R_2.innerHTML = '<option value="">-- Pilih Printer 2 --</option>';
-if (dataPrinter.success && dataPrinter.printers.length > 0) {
-    dataPrinter.printers.forEach(p => {
-        if (select4R_2) select4R_2.innerHTML += `<option value="${p}">${p}</option>`;
-    });
-}
-const selectA4_2 = document.getElementById('sys-printerA4_2');
-if (selectA4_2) selectA4_2.innerHTML = '<option value="">-- Pilih Printer A4 ke-2 --</option>';
-if (dataPrinter.success && dataPrinter.printers.length > 0) {
-    dataPrinter.printers.forEach(p => {
-        if (selectA4_2) selectA4_2.innerHTML += `<option value="${p}">${p}</option>`;
-    });
-}
+                    if (nilaiAktif) {
+                        const ada = Array.from(selEl.options).some(o => o.value.trim() === nilaiAktif.trim());
+                        if (!ada) {
+                            const optExtra = document.createElement('option');
+                            optExtra.value = nilaiAktif;
+                            optExtra.textContent = nilaiAktif;
+                            selEl.appendChild(optExtra);
+                        }
+                        selEl.value = nilaiAktif;
+                    }
+                };
 
-                const res = await fetch('/api/settings?t=' + Date.now(), { cache: 'no-store' }); const data = await res.json();
+                isiDropdownPrinter('sys-printer4R', '-- Pilih Printer --', saved4R);
+                isiDropdownPrinter('sys-printer4R_2', '-- Pilih Printer 2 --', saved4R_2);
+                isiDropdownPrinter('sys-printerA4', '-- Pilih Printer --', savedA4);
+                isiDropdownPrinter('sys-printerA4_2', '-- Pilih Printer A4 ke-2 --', savedA4_2);
+            } catch (e) {
+                console.warn("Gagal memuat daftar printer Windows:", e);
+            }
+        }
 
-                document.getElementById('pb-sessionTimer').value = data.photobox?.sessionTimer || "300"; 
-                document.getElementById('clg-timer').value = data.collage?.timer || "5";
-                document.getElementById('clg-sessionTimer').value = data.collage?.sessionTimer || "300"; 
-                document.getElementById('clg-maxRetake').value = data.collage?.maxRetake !== undefined ? data.collage.maxRetake : "3";
-                
-                document.getElementById('sys-usePin').checked = data.global?.usePin === true;
-                document.getElementById('sys-adminPin').value = data.global?.adminPin || "1234";
+        async function muatPengaturan() {
+            try {
+                // 1. BACA SETTINGS.JSON TERLEBIH DAHULU (INSTAN TANPA MENUNGGU POWERSHELL PRINTER)
+                const res = await fetch('/api/settings?t=' + Date.now(), { cache: 'no-store' });
+                const data = await res.json();
+
+                const setValSafe = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+                const setCheckSafe = (id, val) => { const el = document.getElementById(id); if (el) el.checked = Boolean(val); };
+
+                setValSafe('pb-sessionTimer', data.photobox?.sessionTimer || "300");
+                setValSafe('clg-timer', data.collage?.timer || "5");
+                setValSafe('clg-sessionTimer', data.collage?.sessionTimer || "300");
+                setValSafe('clg-maxRetake', data.collage?.maxRetake !== undefined ? data.collage.maxRetake : "3");
+
+                setCheckSafe('sys-usePin', data.global?.usePin === true);
+                setValSafe('sys-adminPin', data.global?.adminPin || "1234");
                 togglePinInput();
-                if (document.getElementById('sys-contactAdminEnabled')) {
-    document.getElementById('sys-contactAdminEnabled').checked = data.global?.contactAdminEnabled === true;
-    document.getElementById('sys-contactAdminWa').value = data.global?.contactAdminWa || "";
-    document.getElementById('sys-contactAdminMsg').value = data.global?.contactAdminMsg || "Halo Admin, saya butuh bantuan di mesin photobooth.";
-    toggleContactAdminInput();
-}
 
-                document.getElementById('sys-cameraEngine').value = data.global?.cameraEngine || "canon";
-                document.getElementById('sys-canonIso').value = data.global?.canonIso || "auto";
-document.getElementById('sys-canonTv').value = data.global?.canonTv || "auto";
-document.getElementById('sys-canonAv').value = data.global?.canonAv || "auto";
-                // --- LOAD TAKE FROM REMOTE ---
-                if (document.getElementById('sys-takeFromRemote')) {
-                    document.getElementById('sys-takeFromRemote').value = data.global?.takeFromRemote ? "true" : "false";
-                }
+                setCheckSafe('sys-contactAdminEnabled', data.global?.contactAdminEnabled === true);
+                setValSafe('sys-contactAdminWa', data.global?.contactAdminWa || "");
+                setValSafe('sys-contactAdminMsg', data.global?.contactAdminMsg || "Halo Admin, saya butuh bantuan di mesin photobooth.");
+                toggleContactAdminInput();
+                setCheckSafe('sys-autoLaunchEnabled', data.global?.autoLaunchEnabled === true);
+                toggleAutoLaunchInput();
+                muatOpsiEventAutoLaunch(data.global?.autoLaunchEventId || "");
 
-                if (document.getElementById('sys-cameraOrientation')) {
-                 const orientasi = data.global?.cameraOrientation || "landscape";
-                 document.getElementById('sys-cameraOrientation').value = orientasi;
-             }
-                if (document.getElementById('sys-mirrorCamera')) {
-                    document.getElementById('sys-mirrorCamera').value = data.global?.mirrorCamera ? "true" : "false";
-                }
-                if (document.getElementById('sys-webcamResolution')) {
-    document.getElementById('sys-webcamResolution').value = data.global?.webcamResolution || '1080p';
-}
-                if (document.getElementById('sys-cameraPort')) {
-    document.getElementById('sys-cameraPort').value = data.global?.cameraPort || "";
-}
-document.getElementById('sys-brightness').value = data.global?.liveViewBrightness || "100";
-               document.getElementById('sys-flashWorkaround').value = data.global?.flashWorkaround !== undefined ? data.global.flashWorkaround.toString() : "true";
-                document.getElementById('sys-livePhoto').value = data.global?.livePhotoEnabled ? "true" : "false";
-                if (document.getElementById('sys-photoGif')) {
-                    document.getElementById('sys-photoGif').value = data.global?.photoGifEnabled ? "true" : "false";
-                }
-                document.getElementById('driveParentFolderId').value = data.global?.driveParentFolderId || "";
-                if (document.getElementById('sys-driveFolderMode')) {
-    document.getElementById('sys-driveFolderMode').value = data.global?.driveFolderMode || "per_session";
-}
-if (document.getElementById('driveMixedFolderId')) {
-    document.getElementById('driveMixedFolderId').value = data.global?.driveMixedFolderId || "";
-}
-if (document.getElementById('sys-uploadRawPhotos')) {
-    document.getElementById('sys-uploadRawPhotos').value = data.global?.uploadRawPhotos !== false ? "true" : "false";
-}
-if (document.getElementById('sys-showLastQrBtn')) {
-    document.getElementById('sys-showLastQrBtn').checked = data.global?.showLastQrBtn !== false;
-}
-if (document.getElementById('sys-printQrEnabled')) {
-    document.getElementById('sys-printQrEnabled').checked = data.global?.printQrEnabled === true;
-}
-                if (document.getElementById('input-cf-token')) document.getElementById('input-cf-token').value = data.global?.cloudflareToken || "";
-                
-                if (document.getElementById('sys-extraPrintPriceStatic')) {
-                    document.getElementById('sys-extraPrintPriceStatic').value = data.global?.extraPrintPriceStatic || "15000";
-                }
-                if (document.getElementById('sys-qrisPriceStatic')) {
-                    document.getElementById('sys-qrisPriceStatic').value = data.global?.qrisPriceStatic || "35000";
-                }
-                if (document.getElementById('sys-discountEnabled')) {
-    document.getElementById('sys-discountEnabled').value = data.global?.discountEnabled ? "true" : "false";
-}
-if (document.getElementById('sys-dualCameraEnabled')) {
-        document.getElementById('sys-dualCameraEnabled').checked = data.global?.dualCameraEnabled === true;
-        const boxCam2 = document.getElementById('box-dual-camera-settings');
-        if (boxCam2) boxCam2.style.display = data.global?.dualCameraEnabled ? 'block' : 'none';
-    }
-    if (document.getElementById('sys-cameraEngine2')) {
-        document.getElementById('sys-cameraEngine2').value = data.global?.cameraEngine2 || 'webcam';
-    }
-    if (document.getElementById('sys-allowLiveCameraSwitch')) {
-        document.getElementById('sys-allowLiveCameraSwitch').checked = data.global?.allowLiveCameraSwitch !== false;
-    }
-    if (document.getElementById('badge-active-cam-slot')) {
-        const slotAktif = data.global?.activeCameraSlot || 1;
-        document.getElementById('badge-active-cam-slot').innerText = `🎥 Aktif: Kamera ${slotAktif}`;
-    }
-    if (document.getElementById('sys-showPoseGuide')) {
-    document.getElementById('sys-showPoseGuide').checked = data.global?.showPoseGuide !== false;
-}
-if (document.getElementById('sys-autoPrintFinal')) {
-    document.getElementById('sys-autoPrintFinal').checked = data.global?.autoPrintFinal === true;
-}
-perbaruiTombolLayout(data.global?.dashboardLayout || 'sidebar');
+                setValSafe('sys-cameraEngine', data.global?.cameraEngine || "canon");
+                setValSafe('sys-canonIso', data.global?.canonIso || "auto");
+                setValSafe('sys-canonTv', data.global?.canonTv || "auto");
+                setValSafe('sys-canonAv', data.global?.canonAv || "auto");
+                setValSafe('sys-takeFromRemote', data.global?.takeFromRemote ? "true" : "false");
+                setValSafe('sys-cameraOrientation', data.global?.cameraOrientation || "landscape");
+                setValSafe('sys-mirrorCamera', data.global?.mirrorCamera ? "true" : "false");
+                setValSafe('sys-webcamResolution', data.global?.webcamResolution || '1080p');
+                setValSafe('sys-cameraPort', data.global?.cameraPort || "");
+                setValSafe('sys-brightness', data.global?.liveViewBrightness || "100");
+                setValSafe('sys-flashWorkaround', data.global?.flashWorkaround !== undefined ? data.global.flashWorkaround.toString() : "true");
+                setValSafe('sys-livePhoto', data.global?.livePhotoEnabled ? "true" : "false");
+                setValSafe('sys-photoGif', data.global?.photoGifEnabled ? "true" : "false");
 
-               const waMsgEl = document.getElementById('wa-message-text');
-if (waMsgEl) {
-    waMsgEl.value = data.waMessage || "Halo dari Lacasaphoto! 📸\n\nTerima kasih sudah berfoto ria bersama kami. Berikut link foto kamu:\n\n🔗 {link}";
-}
+                setValSafe('driveParentFolderId', data.global?.driveParentFolderId || "");
+                setValSafe('sys-driveFolderMode', data.global?.driveFolderMode || "per_session");
+                setValSafe('driveMixedFolderId', data.global?.driveMixedFolderId || "");
+                setValSafe('sys-uploadRawPhotos', data.global?.uploadRawPhotos !== false ? "true" : "false");
+                setCheckSafe('sys-showLastQrBtn', data.global?.showLastQrBtn !== false);
+                setCheckSafe('sys-printQrEnabled', data.global?.printQrEnabled === true);
 
+                setValSafe('input-cf-token', data.global?.cloudflareToken || "");
+                setValSafe('sys-extraPrintPriceStatic', data.global?.extraPrintPriceStatic || "15000");
+                setValSafe('sys-qrisPriceStatic', data.global?.qrisPriceStatic || "35000");
+                setValSafe('sys-discountEnabled', data.global?.discountEnabled ? "true" : "false");
+
+                setCheckSafe('sys-dualCameraEnabled', data.global?.dualCameraEnabled === true);
+                const boxCam2 = document.getElementById('box-dual-camera-settings');
+                if (boxCam2) boxCam2.style.display = data.global?.dualCameraEnabled ? 'block' : 'none';
+                setValSafe('sys-cameraEngine2', data.global?.cameraEngine2 || 'webcam');
+                setCheckSafe('sys-allowLiveCameraSwitch', data.global?.allowLiveCameraSwitch !== false);
+                const badgeCam = document.getElementById('badge-active-cam-slot');
+                if (badgeCam) badgeCam.innerText = `🎥 Aktif: Kamera ${data.global?.activeCameraSlot || 1}`;
+
+                setCheckSafe('sys-showPoseGuide', data.global?.showPoseGuide !== false);
+                setCheckSafe('sys-autoPrintFinal', data.global?.autoPrintFinal === true);
+                perbaruiTombolLayout(data.global?.dashboardLayout || 'sidebar');
+
+                setValSafe(
+                    'wa-message-text',
+                    (data.waMessage && data.waMessage.trim())
+                        ? data.waMessage
+                        : "Halo dari Lacasaphoto! 📸\n\nTerima kasih sudah berfoto ria bersama kami. Berikut link foto kamu:\n\n🔗 {link}"
+                );
+
+                // 2. PRE-FILL PRINTER TERSIMPAN SECARA INSTAN (AGAR AUTO-SAVE AMAN)
                 const saved4R = data.global?.printer4R || localStorage.getItem('backup_printer4R') || "";
-const savedA4 = data.global?.printerA4 || localStorage.getItem('backup_printerA4') || "";
+                const saved4R_2 = data.global?.printer4R_2 || localStorage.getItem('backup_printer4R_2') || "";
+                const savedA4 = data.global?.printerA4 || localStorage.getItem('backup_printerA4') || "";
+                const savedA4_2 = data.global?.printerA4_2 || localStorage.getItem('backup_printerA4_2') || "";
 
-const setPrinterSelect = (selEl, targetVal) => {
-    if (!targetVal) return;
-    // Jika nama printer tersimpan belum ada di list, paksa tambahkan opsinya agar tidak ke-reset
-    let found = Array.from(selEl.options).some(opt => opt.value.trim() === targetVal.trim());
-    if (!found) {
-        selEl.innerHTML += `<option value="${targetVal}">${targetVal}</option>`;
-    }
-    selEl.value = targetVal;
-};
-setPrinterSelect(select4R, saved4R);
-setPrinterSelect(selectA4, savedA4);
-const saved4R_2 = data.global?.printer4R_2 || localStorage.getItem('backup_printer4R_2') || "";
-if (select4R_2) setPrinterSelect(select4R_2, saved4R_2);
-if (document.getElementById('sys-dualPrinterEnabled')) {
-    document.getElementById('sys-dualPrinterEnabled').checked = data.global?.dualPrinterEnabled === true;
-    const box2 = document.getElementById('box-printer-2');
-    if (box2) box2.style.display = data.global?.dualPrinterEnabled ? 'block' : 'none';
-}
-const savedA4_2 = data.global?.printerA4_2 || localStorage.getItem('backup_printerA4_2') || "";
-if (selectA4_2) setPrinterSelect(selectA4_2, savedA4_2);
-if (document.getElementById('sys-dualPrinterA4Enabled')) {
-    document.getElementById('sys-dualPrinterA4Enabled').checked = data.global?.dualPrinterA4Enabled === true;
-    const boxA4_2 = document.getElementById('box-printer-a4-2');
-    if (boxA4_2) boxA4_2.style.display = data.global?.dualPrinterA4Enabled ? 'block' : 'none';
-}
-if (data.global?.customIdleScreen) {
-                    document.getElementById('status-idle-screen').innerHTML = `<b style="color: var(--blue);">Terdapat Custom Layar</b>`;
+                const prefillPrinter = (selId, placeholder, savedVal) => {
+                    const selEl = document.getElementById(selId);
+                    if (!selEl) return;
+                    selEl.innerHTML = `<option value="">${placeholder}</option>`;
+                    if (savedVal) {
+                        const opt = document.createElement('option');
+                        opt.value = savedVal;
+                        opt.textContent = savedVal;
+                        selEl.appendChild(opt);
+                        selEl.value = savedVal;
+                    }
+                };
+                prefillPrinter('sys-printer4R', '-- Memuat Printer... --', saved4R);
+                prefillPrinter('sys-printer4R_2', '-- Memuat Printer 2... --', saved4R_2);
+                prefillPrinter('sys-printerA4', '-- Memuat Printer... --', savedA4);
+                prefillPrinter('sys-printerA4_2', '-- Memuat Printer A4 ke-2... --', savedA4_2);
+
+                setCheckSafe('sys-dualPrinterEnabled', data.global?.dualPrinterEnabled === true);
+                const box2 = document.getElementById('box-printer-2');
+                if (box2) box2.style.display = data.global?.dualPrinterEnabled ? 'block' : 'none';
+
+                setCheckSafe('sys-dualPrinterA4Enabled', data.global?.dualPrinterA4Enabled === true);
+                const boxA4_2 = document.getElementById('box-printer-a4-2');
+                if (boxA4_2) boxA4_2.style.display = data.global?.dualPrinterA4Enabled ? 'block' : 'none';
+
+                if (data.global?.customIdleScreen) {
+                    const statusIdleEl = document.getElementById('status-idle-screen');
+                    if (statusIdleEl) statusIdleEl.innerHTML = `<b style="color: var(--blue);">Terdapat Custom Layar</b>`;
                 }
-                
-               if (data.global && data.global.theme) perbaruiTombolTema(data.global.theme);
+
+                if (data.global && data.global.theme) perbaruiTombolTema(data.global.theme);
                 else perbaruiTombolTema('theme-pop-art');
 
-                // ✅ WAJIB DI DALAM KURUNG TRY muatPengaturan() AGAR VARIABEL 'data' TERBACA:
                 perbaruiTombolIdlePreset(data.global?.idlePreset || 'style-1');
-            } catch (e) { console.error("Error Muat Pengaturan: ", e); }
+                window.isSettingsLoaded = true;
+
+                // 3. BARU MUAT DAFTAR PRINTER WINDOWS DI LATAR BELAKANG (TIDAK MEMBLOKIR FORM)
+                muatDaftarPrinterBackground(saved4R, saved4R_2, savedA4, savedA4_2);
+            } catch (e) {
+                console.error("Error Muat Pengaturan: ", e);
+                window.isSettingsLoaded = true;
+            }
         }
        // PERBAIKAN PERMANEN LOGIC SIMPAN (ANTI-CRASH & ANTI-HILANG SAAT RESTART)
         async function simpanPengaturan() {
@@ -2334,8 +2557,10 @@ webcamDeviceId2: getVal('sys-webcamDeviceId2', currentData.global?.webcamDeviceI
                         usePin: getCheck('sys-usePin', currentData.global?.usePin || false),
                         adminPin: getVal('sys-adminPin', currentData.global?.adminPin || '1234'),
                         contactAdminEnabled: getCheck('sys-contactAdminEnabled', currentData.global?.contactAdminEnabled || false),
-contactAdminWa: getVal('sys-contactAdminWa', currentData.global?.contactAdminWa || ''),
-contactAdminMsg: getVal('sys-contactAdminMsg', currentData.global?.contactAdminMsg || 'Halo Admin, saya butuh bantuan di mesin photobooth.'),
+                        contactAdminWa: getVal('sys-contactAdminWa', currentData.global?.contactAdminWa || ''),
+                        contactAdminMsg: getVal('sys-contactAdminMsg', currentData.global?.contactAdminMsg || 'Halo Admin, saya butuh bantuan di mesin photobooth.'),
+                        autoLaunchEnabled: getCheck('sys-autoLaunchEnabled', currentData.global?.autoLaunchEnabled || false),
+                        autoLaunchEventId: getVal('sys-autoLaunchEventId', currentData.global?.autoLaunchEventId || ''),
                         theme: currentData.global?.theme || 'theme-pop-art',
                         customIdleScreen: currentData.global?.customIdleScreen || null,
                         extraPrintPriceStatic: parseInt(getVal('sys-extraPrintPriceStatic', currentData.global?.extraPrintPriceStatic)) || 15000,
@@ -2436,22 +2661,279 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
                 const data = await res.json(); 
                 alert(data.message); 
                 loadDashboardStats();
-                const eng = document.getElementById('sys-cameraEngine')?.value || 'canon';
-                if (eng === 'canon' && data.success) sinkronDariKamera();
+                const eng1 = document.getElementById('sys-cameraEngine')?.value || 'canon';
+                const eng2 = document.getElementById('sys-cameraEngine2')?.value || '';
+                const isDual = document.getElementById('sys-dualCameraEnabled')?.checked === true;
+                if ((eng1 === 'canon' || (isDual && eng2 === 'canon')) && data.success) sinkronDariKamera();
             } catch (e) {}
             if (btn) { btn.innerText = "🔄 Scan Ulang Kamera"; btn.disabled = false; }
         }
+        let cachedAnalyticsData = null;
+        let activeAnalyticSubTab = 'daily';
+
+        function formatRp(angka) {
+            return 'Rp ' + (parseInt(angka) || 0).toLocaleString('id-ID');
+        }
+
+        function formatTanggalIndo(dateKey) {
+            if (!dateKey || !dateKey.includes('-')) return dateKey || '-';
+            const [y, m, d] = dateKey.split('-');
+            const bln = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+            return `${d} ${bln[parseInt(m, 10) - 1] || m} ${y}`;
+        }
+
+        function gantiSubTabAnalitik(subTab) {
+            activeAnalyticSubTab = subTab;
+            ['daily', 'monthly', 'detail'].forEach(t => {
+                const btn = document.getElementById(`atab-${t}`);
+                if (btn) btn.classList.toggle('active', t === subTab);
+            });
+            renderAnalitikView();
+        }
+
         async function loadAnalyticData() {
+            const tbody = document.getElementById('table-analytic-body');
+            const filterEl = document.getElementById('analytic-month-filter');
+            const selectedMonth = filterEl ? filterEl.value : 'all';
+
+            if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align: center;">⏳ Menghitung laporan...</td></tr>';
+
             try {
-                const tbody = document.getElementById('table-analytic-body');
-                tbody.innerHTML = '<tr><td colspan="2" style="text-align: center;">Menghitung data...</td></tr>';
-                const res = await fetch('/api/sys-status'); const data = await res.json();
-                if(Object.keys(data.history).length === 0) { tbody.innerHTML = '<tr><td colspan="2" style="text-align: center;">Belum ada sesi tercatat.</td></tr>'; return; }
-                tbody.innerHTML = '';
-                for (const [tanggal, jumlah] of Object.entries(data.history)) {
-                    tbody.innerHTML += `<tr><td><b>${tanggal}</b></td><td><span style="background:var(--blue); padding:5px 15px; border-radius:10px; font-weight:bold;">${jumlah} Sesi</span></td></tr>`;
+                const res = await fetch(`/api/analytics?month=${encodeURIComponent(selectedMonth)}&t=${Date.now()}`, { cache: 'no-store' });
+                const data = await res.json();
+                if (!data.success) throw new Error(data.message || 'Gagal memuat analitik');
+
+                cachedAnalyticsData = data;
+
+                // Isi dropdown pilihan bulan (tetap jaga pilihan user)
+                if (filterEl && Array.isArray(data.availableMonths)) {
+                    const prevVal = selectedMonth;
+                    filterEl.innerHTML = '<option value="all">📅 Semua Bulan</option>';
+                    data.availableMonths.forEach(m => {
+                        filterEl.innerHTML += `<option value="${m.key}">🗓️ ${m.label}</option>`;
+                    });
+                    filterEl.value = Array.from(filterEl.options).some(o => o.value === prevVal) ? prevVal : 'all';
                 }
-            } catch (e) {}
+
+                // Update 4 KPI Cards
+                const s = data.summary || {};
+                document.getElementById('kpi-today-rev').innerText = formatRp(s.todayRevenue);
+                document.getElementById('kpi-today-sess').innerText = `${s.todaySessions || 0} sesi • ${s.todayExtraPrints || 0} cetak ekstra`;
+                document.getElementById('kpi-month-title').innerText = `📆 Omzet (${s.selectedMonthLabel || 'Bulan Ini'})`;
+                document.getElementById('kpi-month-rev').innerText = formatRp(s.monthRevenue);
+                document.getElementById('kpi-month-sess').innerText = `${s.monthSessions || 0} total sesi (${s.monthPaidSessions || 0} berbayar)`;
+                document.getElementById('kpi-month-extra-rev').innerText = formatRp(s.monthExtraRevenue);
+                document.getElementById('kpi-month-extra-cnt').innerText = `${s.monthExtraPrints || 0} transaksi cetak ekstra`;
+                document.getElementById('kpi-month-free').innerText = `${s.monthFreeVoucher || 0} Sesi`;
+                document.getElementById('kpi-all-rev').innerText = `Total seluruh waktu: ${formatRp(s.totalAllRevenue)}`;
+
+                renderAnalitikView();
+            } catch (e) {
+                if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color:#ef4444;">❌ Gagal memuat laporan analitik.</td></tr>';
+            }
+        }
+
+        function renderAnalitikView() {
+            const thead = document.getElementById('table-analytic-head');
+            const tbody = document.getElementById('table-analytic-body');
+            const chartEl = document.getElementById('analytic-chart-container');
+            if (!cachedAnalyticsData || !thead || !tbody) return;
+
+            if (activeAnalyticSubTab === 'daily') {
+                const rows = cachedAnalyticsData.daily || [];
+                thead.innerHTML = `<tr>
+                    <th>Tanggal</th>
+                    <th>Sesi Berbayar</th>
+                    <th>Voucher / Gratis</th>
+                    <th>Cetak Extra</th>
+                    <th>Omzet Sesi</th>
+                    <th>Omzet Extra</th>
+                    <th>Total Omzet</th>
+                </tr>`;
+
+                // Render Grafik 14 Hari Terakhir
+                if (chartEl) {
+                    const chartRows = [...rows].slice(0, 14).reverse();
+                    if (chartRows.length > 0) {
+                        const maxRev = Math.max(1, ...chartRows.map(r => r.totalRevenue || 0));
+                        chartEl.style.display = 'flex';
+                        chartEl.innerHTML = chartRows.map(r => {
+                            const pct = Math.max(6, Math.round(((r.totalRevenue || 0) / maxRev) * 100));
+                            const shortRev = r.totalRevenue >= 1000000
+                                ? (r.totalRevenue / 1000000).toFixed(1) + 'jt'
+                                : Math.round((r.totalRevenue || 0) / 1000) + 'rb';
+                            const shortLbl = r.dateKey.slice(8, 10) + '/' + r.dateKey.slice(5, 7);
+                            return `<div class="chart-col" title="${formatTanggalIndo(r.dateKey)}: ${formatRp(r.totalRevenue)} (${r.sessions} sesi)">
+                                <div class="chart-val">${shortRev}</div>
+                                <div class="chart-bar" style="height:${pct}%;"></div>
+                                <div class="chart-lbl">${shortLbl}</div>
+                            </div>`;
+                        }).join('');
+                    } else {
+                        chartEl.style.display = 'none';
+                    }
+                }
+
+                if (rows.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 26px;">📭 Belum ada sesi tercatat pada periode ini.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = rows.map(r => `<tr>
+                    <td><b>${formatTanggalIndo(r.dateKey)}</b></td>
+                    <td><b>${r.paidSessions}</b> sesi</td>
+                    <td>${r.freeVoucherSessions} sesi</td>
+                    <td>${r.extraPrints}x</td>
+                    <td>${formatRp(r.sessionRevenue)}</td>
+                    <td>${formatRp(r.extraRevenue)}</td>
+                    <td><b style="color:#047857;">${formatRp(r.totalRevenue)}</b></td>
+                </tr>`).join('');
+
+            } else if (activeAnalyticSubTab === 'monthly') {
+                const rows = cachedAnalyticsData.monthly || [];
+                thead.innerHTML = `<tr>
+                    <th>Bulan</th>
+                    <th>Total Sesi</th>
+                    <th>Sesi Berbayar</th>
+                    <th>Voucher / Gratis</th>
+                    <th>Cetak Extra</th>
+                    <th>Omzet Sesi</th>
+                    <th>Total Omzet</th>
+                </tr>`;
+
+                if (chartEl) {
+                    const chartRows = [...rows].slice(0, 12).reverse();
+                    if (chartRows.length > 0) {
+                        const maxRev = Math.max(1, ...chartRows.map(r => r.totalRevenue || 0));
+                        chartEl.style.display = 'flex';
+                        chartEl.innerHTML = chartRows.map(r => {
+                            const pct = Math.max(6, Math.round(((r.totalRevenue || 0) / maxRev) * 100));
+                            const shortRev = r.totalRevenue >= 1000000
+                                ? (r.totalRevenue / 1000000).toFixed(1) + 'jt'
+                                : Math.round((r.totalRevenue || 0) / 1000) + 'rb';
+                            const shortLbl = r.label.split(' ')[0].slice(0, 3) + ' ' + r.monthKey.slice(2, 4);
+                            return `<div class="chart-col" title="${r.label}: ${formatRp(r.totalRevenue)} (${r.sessions} sesi)">
+                                <div class="chart-val">${shortRev}</div>
+                                <div class="chart-bar" style="height:${pct}%;"></div>
+                                <div class="chart-lbl">${shortLbl}</div>
+                            </div>`;
+                        }).join('');
+                    } else {
+                        chartEl.style.display = 'none';
+                    }
+                }
+
+                if (rows.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 26px;">📭 Belum ada data rekap bulanan.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = rows.map(r => `<tr>
+                    <td><b>${r.label}</b></td>
+                    <td><b>${r.sessions}</b> sesi</td>
+                    <td>${r.paidSessions} sesi</td>
+                    <td>${r.freeVoucherSessions} sesi</td>
+                    <td>${r.extraPrints}x (${formatRp(r.extraRevenue)})</td>
+                    <td>${formatRp(r.sessionRevenue)}</td>
+                    <td><b style="color:#1d4ed8;">${formatRp(r.totalRevenue)}</b></td>
+                </tr>`).join('');
+
+            } else {
+                if (chartEl) chartEl.style.display = 'none';
+                const rows = cachedAnalyticsData.transactions || [];
+                thead.innerHTML = `<tr>
+                    <th>Tanggal &amp; Jam</th>
+                    <th>Event / Mode</th>
+                    <th>Jenis</th>
+                    <th>Metode Bayar</th>
+                    <th>Diskon / Kode</th>
+                    <th>Nominal</th>
+                </tr>`;
+
+                if (rows.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 26px;">📭 Belum ada rincian transaksi.</td></tr>';
+                    return;
+                }
+
+                const badgeMetode = (m, gw) => {
+                    if (m === 'qris_dynamic') return `<span class="pay-badge qris-dyn">⚡ QRIS Dinamis${gw ? ' (' + gw.toUpperCase() + ')' : ''}</span>`;
+                    if (m === 'qris_static') return `<span class="pay-badge qris-stat">📲 QRIS Statis</span>`;
+                    if (m === 'cash') return `<span class="pay-badge cash">💵 Tunai</span>`;
+                    if (m === 'voucher') return `<span class="pay-badge voucher">🎟️ Voucher</span>`;
+                    return `<span class="pay-badge free">🆓 Gratis</span>`;
+                };
+
+                tbody.innerHTML = rows.map(r => `<tr>
+                    <td><b>${formatTanggalIndo(r.dateKey)}</b><br><span style="font-size:0.78rem; color:#64748b;">🕒 ${r.timeStr || '-'}</span></td>
+                    <td><b>${r.eventName || '-'}</b><br><span style="font-size:0.76rem; color:#64748b; text-transform:uppercase;">${r.mode || '-'}</span></td>
+                    <td>${r.type === 'extra_print' ? '🖨️ Cetak Extra' : '📸 Sesi Foto'}</td>
+                    <td>${badgeMetode(r.paymentMethod, r.gateway)}</td>
+                    <td>${r.discountCode ? `<code>${r.discountCode}</code>${r.discountAmount ? `<br><span style="font-size:0.75rem; color:#dc2626;">-${formatRp(r.discountAmount)}</span>` : ''}` : '-'}</td>
+                    <td><b style="color:${r.amount > 0 ? '#047857' : '#64748b'};">${formatRp(r.amount)}</b></td>
+                </tr>`).join('');
+            }
+        }
+
+        function exportAnalitikCSV() {
+            if (!cachedAnalyticsData) return alert('⚠️ Data belum dimuat.');
+            const filterVal = document.getElementById('analytic-month-filter')?.value || 'all';
+            const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            let csvLines = [];
+            let filePrefix = 'Rekap_Harian';
+
+            if (activeAnalyticSubTab === 'daily') {
+                csvLines.push(['Tanggal', 'Sesi Berbayar', 'Voucher/Gratis', 'Total Sesi', 'Cetak Extra', 'Omzet Sesi (Rp)', 'Omzet Extra (Rp)', 'Total Omzet (Rp)'].join(','));
+                (cachedAnalyticsData.daily || []).forEach(r => {
+                    csvLines.push([r.dateKey, r.paidSessions, r.freeVoucherSessions, r.sessions, r.extraPrints, r.sessionRevenue, r.extraRevenue, r.totalRevenue].map(esc).join(','));
+                });
+            } else if (activeAnalyticSubTab === 'monthly') {
+                filePrefix = 'Rekap_Bulanan';
+                csvLines.push(['Bulan', 'Total Sesi', 'Sesi Berbayar', 'Voucher/Gratis', 'Cetak Extra', 'Omzet Sesi (Rp)', 'Omzet Extra (Rp)', 'Total Omzet (Rp)'].join(','));
+                (cachedAnalyticsData.monthly || []).forEach(r => {
+                    csvLines.push([r.label, r.sessions, r.paidSessions, r.freeVoucherSessions, r.extraPrints, r.sessionRevenue, r.extraRevenue, r.totalRevenue].map(esc).join(','));
+                });
+            } else {
+                filePrefix = 'Rincian_Transaksi';
+                csvLines.push(['Tanggal', 'Jam', 'ID', 'Event', 'Mode', 'Jenis', 'Metode Bayar', 'Gateway', 'Kode Diskon/Voucher', 'Potongan (Rp)', 'Nominal Bersih (Rp)'].join(','));
+                (cachedAnalyticsData.transactions || []).forEach(r => {
+                    csvLines.push([r.dateKey, r.timeStr, r.id, r.eventName, r.mode, r.type, r.paymentMethod, r.gateway, r.discountCode, r.discountAmount, r.amount].map(esc).join(','));
+                });
+            }
+
+            if (csvLines.length <= 1) return alert('⚠️ Belum ada data untuk di-export.');
+
+            const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Lacasabooth_${filePrefix}_${filterVal}_${new Date().toISOString().slice(0, 10)}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            alert('✅ File Laporan Excel (.csv) berhasil diunduh!');
+        }
+
+        async function resetDataAnalitik() {
+            const ok = await customConfirm(
+                'Yakin ingin menghapus seluruh riwayat Laporan Analitik & Keuangan?\n(Foto di Galeri dan pengaturan sistem TIDAK ikut terhapus.)',
+                'Reset Laporan Analitik',
+                '🗑️'
+            );
+            if (!ok) return;
+            try {
+                const res = await fetch('/api/analytics/clear', { method: 'POST' });
+                const data = await res.json();
+                if (data.success) {
+                    alert('✅ Data analitik berhasil dibersihkan.');
+                    loadAnalyticData();
+                    loadDashboardStats();
+                } else {
+                    alert('❌ ' + (data.message || 'Gagal mereset analitik.'));
+                }
+            } catch (_) {
+                alert('❌ Gangguan koneksi saat mereset analitik.');
+            }
         }
 
         // --- GOOGLE DRIVE & WA BOT ---
@@ -2535,8 +3017,6 @@ webcamResolution: getVal('sys-webcamResolution', currentData.global?.webcamResol
             try {
                 const res = await fetch('/api/wa-status');
                 const data = await res.json();
-                const statusText = document.getElementById('wa-status-text');
-                const qrContainer = document.getElementById('wa-qr-container');
 
                 if (data.status === 'READY') {
                     statusText.innerHTML = "Status: <b style='color:#10b981;'>✅ Bot Terhubung & Siap Kirim Pesan</b>";
@@ -5599,8 +6079,9 @@ window.toggleDriveFolderModeUI = function() {};
             const data = await res.json();
             if (data.success) {
                 const badge = document.getElementById('badge-active-cam-slot');
-                if (badge) badge.innerText = `🎥 Aktif: Kamera ${data.activeSlot} (${data.engine.toUpperCase()})`;
-                alert(`✅ Kamera aktif dialihkan ke Kamera ${data.activeSlot}!`);
+                const detailCam = data.cameraLabel || data.engine.toUpperCase();
+                if (badge) badge.innerText = `🎥 Aktif: Kamera ${data.activeSlot} — ${detailCam}`;
+                alert(`✅ Beralih ke Kamera ${data.activeSlot} (${detailCam})!`);
             } else {
                 alert("⚠️ " + data.message);
             }
@@ -5636,6 +6117,7 @@ window.toggleDriveFolderModeUI = function() {};
 // Simpan Pengaturan Utama secara Hening (LENGKAP SEMUA VARIABEL BARU)
     window.simpanPengaturanSilent = async function() {
         try {
+            if (!window.isSettingsLoaded) return;
             tampilkanIndikatorAutoSave("⏳ Menyimpan...", "#3b82f6");
             const resSettings = await fetch('/api/settings?t=' + Date.now(), { cache: 'no-store' });
             if (document.getElementById('sys-printer4R')) localStorage.setItem('backup_printer4R', document.getElementById('sys-printer4R').value);
@@ -5685,6 +6167,8 @@ window.toggleDriveFolderModeUI = function() {};
                     contactAdminEnabled: getCheck('sys-contactAdminEnabled', currentData.global?.contactAdminEnabled || false),
                     contactAdminWa: getVal('sys-contactAdminWa', currentData.global?.contactAdminWa || ''),
                     contactAdminMsg: getVal('sys-contactAdminMsg', currentData.global?.contactAdminMsg || 'Halo Admin, saya butuh bantuan di mesin photobooth.'),
+                    autoLaunchEnabled: getCheck('sys-autoLaunchEnabled', currentData.global?.autoLaunchEnabled || false),
+                    autoLaunchEventId: getVal('sys-autoLaunchEventId', currentData.global?.autoLaunchEventId || ''),
                     theme: currentData.global?.theme || 'theme-pop-art',
                     customIdleScreen: currentData.global?.customIdleScreen || null,
                     extraPrintPriceStatic: parseInt(getVal('sys-extraPrintPriceStatic', currentData.global?.extraPrintPriceStatic)) || 15000,
@@ -5764,7 +6248,8 @@ dashboardLayout: currentData.global?.dashboardLayout || 'sidebar',
     // Daftar seluruh ID input pengaturan umum & kamera
    const generalSettingIds = [
      'sys-usePin', 'sys-adminPin',
-'sys-contactAdminEnabled', 'sys-contactAdminWa', 'sys-contactAdminMsg',
+     'sys-contactAdminEnabled', 'sys-contactAdminWa', 'sys-contactAdminMsg',
+     'sys-autoLaunchEnabled', 'sys-autoLaunchEventId',
      'clg-sessionTimer', 'clg-timer', 'clg-maxRetake', 'pb-sessionTimer',
      'sys-webcamResolution', 'sys-cameraOrientation', 'sys-mirrorCamera', 'sys-takeFromRemote',
      'sys-brightness', 'sys-flashWorkaround',
@@ -5776,7 +6261,7 @@ dashboardLayout: currentData.global?.dashboardLayout || 'sidebar',
      'wa-message-text', 'sys-showPoseGuide','sys-autoPrintFinal',
      'sys-qrisPriceStatic', 'sys-extraPrintPriceStatic',
      'sys-discountEnabled',
-     'sys-dualCameraEnabled', 'sys-cameraEngine2', 'sys-allowLiveCameraSwitch', 'sys-webcamDeviceId1', 'sys-webcamDeviceId2'
+     'sys-dualCameraEnabled', 'sys-allowLiveCameraSwitch', 'sys-webcamDeviceId1', 'sys-webcamDeviceId2'
  ];
 
     // Daftar seluruh ID input pengaturan QRIS Dinamis
@@ -5826,13 +6311,14 @@ dashboardLayout: currentData.global?.dashboardLayout || 'sidebar',
                     tampilkanIndikatorAutoSave("☁️ QRIS Tersimpan Otomatis", "#10b981");
                 });
             } else {
-                el.addEventListener('input', () => {
-                    if (debounceTimerQris) clearTimeout(debounceTimerQris);
-                    debounceTimerQris = setTimeout(async () => {
+                el.addEventListener('blur', async () => {
+                    if (debounceTimerQris) {
+                        clearTimeout(debounceTimerQris);
+                        debounceTimerQris = null;
                         tampilkanIndikatorAutoSave("⏳ Menyimpan QRIS...", "#3b82f6");
                         await saveQrisSettings(true);
                         tampilkanIndikatorAutoSave("☁️ QRIS Tersimpan Otomatis", "#10b981");
-                    }, 600);
+                    }
                 });
             }
         });

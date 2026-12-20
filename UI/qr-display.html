@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Layar QR Sesi Terakhir - Lacasabooth</title>
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="/socket.io/socket.io.js"></script>
+    <link rel="stylesheet" href="/assets/theme.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Fredoka', sans-serif; }
+
+        body {
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            background-color: var(--bg-color);
+            background-image: radial-gradient(var(--dot-color) 2px, transparent 2px);
+            background-size: 38px 38px;
+            color: var(--ink);
+            user-select: none;
+        }
+
+        /* === DUKUNGAN TEMA BLUSH PINK PASTEL (theme-dark) === */
+        body.theme-dark {
+            --bg-color: #fdf8f9;
+            --paper-white: #ffffff;
+            --ink: #1e293b;
+            --dot-color: #f2dce2;
+            --pink: #fceef2;
+            --blue: #f5d0dc;
+            --yellow: #fdf2f8;
+            --green: #dcfce7;
+            --doodle-border: 2px solid #f5d0dc;
+            --doodle-radius: 26px;
+            background-color: #fdf8f9 !important;
+            background-image: radial-gradient(#f2dce2 1.5px, transparent 1.5px) !important;
+            color: #1e293b !important;
+        }
+
+        /* === HEADER ATAS (BISA DI-DRAG UNTUK PINDAH MONITOR) === */
+        .display-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 14px 28px;
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(10px);
+            border-bottom: 3px dashed var(--ink);
+            flex-shrink: 0;
+            -webkit-app-region: drag;
+        }
+        body.theme-dark .display-header {
+            border-bottom: 2px dashed #f5d0dc;
+            box-shadow: 0 6px 24px rgba(219, 112, 147, 0.08);
+        }
+
+        .brand-group {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .brand-logo {
+            font-size: 2rem;
+            line-height: 1;
+        }
+        .brand-text h1 {
+            font-size: 1.55rem;
+            font-weight: 700;
+            line-height: 1.1;
+            color: var(--ink);
+        }
+        body.theme-dark .brand-text h1 { color: #9e4261; }
+        .brand-text p {
+            font-size: 0.88rem;
+            color: #64748b;
+            font-weight: 500;
+            margin-top: 2px;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            -webkit-app-region: no-drag;
+        }
+
+        .live-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            background: #ecfdf5;
+            color: #047857;
+            border: 2px solid #10b981;
+            padding: 6px 14px;
+            border-radius: 50px;
+            font-size: 0.84rem;
+            font-weight: 700;
+        }
+        .live-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #10b981;
+            animation: pulseDot 1.6s infinite;
+        }
+        @keyframes pulseDot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.35; transform: scale(0.8); }
+        }
+
+        .clock-pill {
+            background: var(--yellow);
+            color: var(--ink);
+            border: 2px solid var(--ink);
+            padding: 6px 14px;
+            border-radius: 50px;
+            font-size: 0.88rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+        body.theme-dark .clock-pill {
+            background: #fceef2;
+            border-color: #f5d0dc;
+            color: #9e4261;
+        }
+
+        .win-controls {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            opacity: 0.45;
+            transition: opacity 0.2s ease;
+        }
+        .win-controls:hover { opacity: 1; }
+
+        .btn-win {
+            background: #ffffff;
+            color: #334155;
+            border: 1.5px solid #cbd5e1;
+            padding: 6px 11px;
+            border-radius: 10px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: 0.18s;
+        }
+        .btn-win:hover {
+            background: #1e293b;
+            color: #ffffff;
+            border-color: #1e293b;
+        }
+        .btn-win.close:hover {
+            background: #ef4444;
+            border-color: #ef4444;
+            color: #ffffff;
+        }
+
+        /* === AREA GRID 4 QR === */
+        .stage-wrapper {
+            flex: 1;
+            min-height: 0;
+            padding: 22px 26px 24px 26px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .qr-grid {
+            flex: 1;
+            min-height: 0;
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 20px;
+            height: 100%;
+        }
+
+        /* Otomatis jadi 2x2 jika monitor kedua dipasang vertikal (portrait) atau layar sempit */
+        @media (max-width: 1120px), (max-aspect-ratio: 11/10) {
+            .qr-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                grid-template-rows: repeat(2, minmax(0, 1fr));
+                gap: 16px;
+            }
+        }
+
+        /* === KARTU TIAP SESI QR === */
+        .qr-card {
+            background: var(--paper-white);
+            border: var(--doodle-border, 3px solid var(--ink));
+            border-radius: var(--doodle-radius, 24px);
+            box-shadow: 6px 6px 0px var(--ink);
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            min-height: 0;
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.25s ease, box-shadow 0.25s ease;
+        }
+        body.theme-dark .qr-card {
+            border: 2px solid #f5d0dc;
+            box-shadow: 0 14px 32px rgba(219, 112, 147, 0.12);
+        }
+
+        /* Sorotan khusus untuk Sesi Paling Baru (#1) */
+        .qr-card.is-latest {
+            border-color: #10b981;
+            box-shadow: 6px 6px 0px #10b981;
+        }
+        body.theme-dark .qr-card.is-latest {
+            border: 2.5px solid #db7093;
+            box-shadow: 0 18px 40px rgba(219, 112, 147, 0.22);
+        }
+        .qr-card.pop-in {
+            animation: cardPopIn 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        @keyframes cardPopIn {
+            from { opacity: 0; transform: scale(0.92) translateY(16px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        .card-top {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .rank-badge {
+            padding: 4px 12px;
+            border-radius: 50px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            background: var(--bg-color);
+            color: var(--ink);
+            border: 2px solid var(--ink);
+        }
+        .qr-card.is-latest .rank-badge {
+            background: #10b981;
+            color: #ffffff;
+            border-color: #059669;
+        }
+        body.theme-dark .rank-badge {
+            background: #fceef2;
+            color: #9e4261;
+            border-color: #f5d0dc;
+        }
+        body.theme-dark .qr-card.is-latest .rank-badge {
+            background: linear-gradient(135deg, #ec9ab5, #db7093);
+            color: #ffffff;
+            border-color: #db7093;
+        }
+
+        .time-badge {
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #64748b;
+            background: #f8fafc;
+            border: 1.5px solid #e2e8f0;
+            padding: 3px 10px;
+            border-radius: 50px;
+        }
+
+        /* PREVIEW FOTO SESI */
+        .photo-preview-box {
+            width: 100%;
+            flex: 1;
+            min-height: 0;
+            background: #f8fafc;
+            border: 2px solid #e2e8f0;
+            border-radius: 16px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 6px;
+        }
+        .photo-preview-box img {
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+            border-radius: 10px;
+        }
+        .photo-fallback {
+            font-size: 2.6rem;
+            opacity: 0.45;
+        }
+
+        /* KOTAK QR BESAR & KONTRAS TINGGI AGAR CEPAT TERBACA KAMERA HP */
+        .qr-frame {
+            width: min(100%, 215px);
+            aspect-ratio: 1 / 1;
+            background: #ffffff;
+            border: 2.5px dashed #cbd5e1;
+            border-radius: 20px;
+            padding: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06);
+        }
+        .qr-card.is-latest .qr-frame {
+            border-color: #10b981;
+        }
+        body.theme-dark .qr-card.is-latest .qr-frame {
+            border-color: #db7093;
+        }
+        .qr-frame img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+            image-rendering: pixelated;
+        }
+
+        .card-foot {
+            width: 100%;
+            text-align: center;
+            flex-shrink: 0;
+        }
+        .scan-cta {
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: var(--ink);
+        }
+        .session-sub {
+            font-size: 0.74rem;
+            color: #64748b;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-top: 2px;
+        }
+
+        /* SLOT KOSONG (MENUNGGU SESI BERIKUTNYA) */
+        .qr-card.is-empty {
+            background: rgba(255, 255, 255, 0.52);
+            border: 2.5px dashed #cbd5e1;
+            box-shadow: none;
+            justify-content: center;
+            text-align: center;
+            color: #94a3b8;
+        }
+        body.theme-dark .qr-card.is-empty {
+            border-color: #f2dce2;
+        }
+        .empty-icon {
+            font-size: 2.8rem;
+            opacity: 0.55;
+            margin-bottom: 6px;
+        }
+        .empty-text {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: #64748b;
+        }
+
+        /* PENYESUAIAN TINGGI LAYAR KECIL / 2x2 */
+        @media (max-height: 760px) {
+            .display-header { padding: 10px 20px; }
+            .brand-text h1 { font-size: 1.25rem; }
+            .stage-wrapper { padding: 14px 18px; }
+            .qr-card { padding: 12px; gap: 8px; }
+            .qr-frame { width: min(100%, 165px); padding: 7px; border-radius: 14px; }
+            .scan-cta { font-size: 0.82rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <header class="display-header">
+        <div class="brand-group">
+            <div class="brand-logo">📸</div>
+            <div class="brand-text">
+                <h1>Lacasabooth.id</h1>
+                <p>Scan QR foto kamu di bawah ini sambil menunggu hasil cetak!</p>
+            </div>
+        </div>
+
+        <div class="header-right">
+            <div class="live-pill">
+                <span class="live-dot"></span>
+                <span>LIVE QR</span>
+            </div>
+            <div class="clock-pill" id="liveClock">--:--</div>
+            <div class="win-controls">
+                <button type="button" class="btn-win" onclick="pindahMonitor()" title="Pindahkan ke monitor lain">⇄ Layar</button>
+                <button type="button" class="btn-win" onclick="toggleFullscreenDisplay()" title="Layar Penuh / Normal">⛶</button>
+                <button type="button" class="btn-win close" onclick="tutupLayarIni()" title="Tutup Jendela QR">✕</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="stage-wrapper">
+        <div class="qr-grid" id="qrDisplayGrid">
+            <!-- 4 Kartu QR akan dirender otomatis di sini -->
+        </div>
+    </main>
+
+    <script>
+        let lastRenderSignature = '';
+        let firstLoadDone = false;
+
+        function updateJam() {
+            const el = document.getElementById('liveClock');
+            if (!el) return;
+            const now = new Date();
+            el.innerText = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        }
+        updateJam();
+        setInterval(updateJam, 10000);
+
+        function formatJamSesi(ts) {
+            if (!ts) return '';
+            return new Date(ts).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        async function muatDataQrTerbaru(forceAnim = false) {
+            try {
+                const res = await fetch('/api/qr-display-latest?t=' + Date.now(), { cache: 'no-store' });
+                const data = await res.json();
+
+                // Sinkronkan tema dengan Dashboard
+                if (data.theme && document.body.className !== data.theme) {
+                    document.body.className = data.theme;
+                }
+
+                const items = (data.success && Array.isArray(data.items)) ? data.items.slice(0, 4) : [];
+                const signature = JSON.stringify(items.map(i => `${i.id}|${i.driveLink}|${i.updatedAt}`));
+
+                if (signature === lastRenderSignature && firstLoadDone) return;
+                const isNewSessionArrived = firstLoadDone && items.length > 0 && signature !== lastRenderSignature;
+                lastRenderSignature = signature;
+                firstLoadDone = true;
+
+                renderGridQr(items, isNewSessionArrived || forceAnim);
+            } catch (e) {
+                console.warn('Gagal memuat data QR monitor kedua:', e);
+            }
+        }
+
+        function renderGridQr(items, animateNewest = false) {
+            const grid = document.getElementById('qrDisplayGrid');
+            if (!grid) return;
+
+            let html = '';
+
+            for (let idx = 0; idx < 4; idx++) {
+                const item = items[idx];
+
+                if (!item) {
+                    html += `
+                        <div class="qr-card is-empty">
+                            <div class="empty-icon">📷</div>
+                            <div class="empty-text">Slot #${idx + 1}</div>
+                            <div style="font-size: 0.8rem; color: #94a3b8; margin-top: 2px;">Menunggu sesi foto berikutnya...</div>
+                        </div>
+                    `;
+                    continue;
+                }
+
+                const isLatest = (idx === 0);
+                const rankLabel = isLatest ? '✨ TERBARU' : `Sesi #${idx + 1}`;
+                const animClass = (isLatest && animateNewest) ? 'pop-in' : '';
+                const jamTeks = formatJamSesi(item.updatedAt);
+                const subLabel = item.type === 'batch'
+                    ? `📦 ${item.photoCount || 1} Foto Pilihan`
+                    : (item.label || item.sessionId || 'Hasil Foto');
+
+                const thumbHtml = item.fileUrl
+                    ? `<img src="${item.fileUrl}?t=${item.updatedAt || Date.now()}" alt="Hasil Foto" onerror="this.parentElement.innerHTML='<div class=photo-fallback>🖼️</div>'">`
+                    : `<div class="photo-fallback">🖼️</div>`;
+
+                html += `
+                    <div class="qr-card ${isLatest ? 'is-latest' : ''} ${animClass}">
+                        <div class="card-top">
+                            <span class="rank-badge">${rankLabel}</span>
+                            ${jamTeks ? `<span class="time-badge">🕒 ${jamTeks}</span>` : ''}
+                        </div>
+
+                        <div class="photo-preview-box">
+                            ${thumbHtml}
+                        </div>
+
+                        <div class="qr-frame">
+                            <img src="${item.qrDataUrl}" alt="QR Google Drive">
+                        </div>
+
+                        <div class="card-foot">
+                            <div class="scan-cta">📱 Scan untuk Unduh Foto</div>
+                            <div class="session-sub" title="${subLabel}">${subLabel}</div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            grid.innerHTML = html;
+        }
+
+        function toggleFullscreenDisplay() {
+            fetch('/api/qr-monitor/fullscreen', { method: 'POST' }).catch(() => {});
+        }
+
+        function pindahMonitor() {
+            fetch('/api/qr-monitor/switch-screen', { method: 'POST' }).catch(() => {});
+        }
+
+        function tutupLayarIni() {
+            fetch('/api/qr-monitor/toggle', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled: false })
+            }).catch(() => window.close());
+        }
+
+        // Real-time update via Socket.IO
+        if (typeof io !== 'undefined') {
+            const socket = io();
+            socket.on('qr-ready', () => setTimeout(() => muatDataQrTerbaru(true), 400));
+            socket.on('qr-history-updated', () => muatDataQrTerbaru(true));
+        }
+
+        // Polling cadangan tiap 5 detik (juga menyinkronkan perubahan tema dari Dashboard)
+        setInterval(() => muatDataQrTerbaru(false), 5000);
+        window.onload = () => muatDataQrTerbaru(false);
+    </script>
+</body>
+</html>
