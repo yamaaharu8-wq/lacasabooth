@@ -1369,8 +1369,8 @@
             <ul style="text-align: left; font-size: 0.85rem; color: #666; margin-bottom: 15px; padding-left: 20px; flex: 1;">
                 <li><b>✔️ Semua Fitur Free, ditambah:</b></li>
                 <li>✔️ Custom Template Collage</li>
-                <li>✔️ Live Photo / GIF (High End)</li>
                 <li>✔️ G-Drive Cloud Storage (Online)</li>
+                <li>❌ Live Photo / GIF (High End)</li>
             </ul>
             <button class="btn-primary" style="background: var(--blue); color: var(--ink);" onclick="bukaPayment('plus')">Pilih Paket Plus</button>
         </div>
@@ -1390,6 +1390,7 @@
             <p style="font-size: 2rem; font-weight: bold; margin: 5px 0 10px 0;" id="price-prime">Rp 199.000</p>
             <ul style="text-align: left; font-size: 0.85rem; color: #666; margin-bottom: 15px; padding-left: 20px; flex: 1;">
                 <li><b>✔️ Semua Fitur Plus, ditambah:</b></li>
+                <li>✔️ Live Photo / GIF (High End)</li>
                 <li>✔️ Custom Template Newspaper</li>
                 <li>✔️ Custom UI Layar Utama (Idle)</li>
                 <li>✔️ Bot WhatsApp (Kirim Foto Otomatis)</li>
@@ -2569,8 +2570,8 @@ webcamDeviceId2: getVal('sys-webcamDeviceId2', currentData.global?.webcamDeviceI
                         cameraPort: getVal('sys-cameraPort', currentData.global?.cameraPort || ''),
                        liveViewBrightness: parseInt(getVal('sys-brightness', currentData.global?.liveViewBrightness)) || 100, 
                         flashWorkaround: getVal('sys-flashWorkaround', currentData.global?.flashWorkaround !== false ? 'true' : 'false') === "true",
-                        livePhotoEnabled: getVal('sys-livePhoto', currentData.global?.livePhotoEnabled ? 'true' : 'false') === "true",
-                        photoGifEnabled: getVal('sys-photoGif', currentData.global?.photoGifEnabled ? 'true' : 'false') === "true",
+                        livePhotoEnabled: ['prime', 'premium'].includes((window.userTier || localStorage.getItem('saas_user_tier') || 'free').toLowerCase()) && (getVal('sys-livePhoto', currentData.global?.livePhotoEnabled ? 'true' : 'false') === "true"),
+                        photoGifEnabled: ['prime', 'premium'].includes((window.userTier || localStorage.getItem('saas_user_tier') || 'free').toLowerCase()) && (getVal('sys-photoGif', currentData.global?.photoGifEnabled ? 'true' : 'false') === "true"),
                         cloudStorage: ['plus', 'basic', 'prime', 'premium'].includes((window.userTier || localStorage.getItem('saas_user_tier') || 'free').toLowerCase()),
                         driveParentFolderId: getVal('driveParentFolderId', currentData.global?.driveParentFolderId || ''),
                         printer4R: document.getElementById('sys-printer4R') ? document.getElementById('sys-printer4R').value : (currentData.global?.printer4R || ''),  
@@ -4533,34 +4534,37 @@ window.updateLabelGateway = function() {
     }
 };
 
+window.isQrisLoaded = false;
+
 async function loadQrisSettings() {
     try {
-        const res = await fetch('/api/settings/qris');
+        const res = await fetch('/api/settings/qris?t=' + Date.now(), { cache: 'no-store' });
         const data = await res.json();
-        
+
         if (document.getElementById('qrisType')) document.getElementById('qrisType').value = data.type || 'static';
         if (document.getElementById('qrisPrice')) document.getElementById('qrisPrice').value = data.dynamicPrice || 35000;
-        
+
         if (document.getElementById('sys-paymentGateway')) {
             document.getElementById('sys-paymentGateway').value = data.gateway || 'midtrans';
         }
-        
-        if (document.getElementById('sys-extraPrintPriceDynamic')) document.getElementById('sys-extraPrintPriceDynamic').value = data.dynamicExtraPrice || 15000;
-        
-        // Tarik nilai kunci menggunakan format baru
+
+        if (document.getElementById('sys-extraPrintPriceDynamic')) {
+            document.getElementById('sys-extraPrintPriceDynamic').value = (data.dynamicExtraPrice !== undefined && data.dynamicExtraPrice !== null) ? data.dynamicExtraPrice : 15000;
+        }
+
         if (document.getElementById('gatewayKey1')) document.getElementById('gatewayKey1').value = data.key1 || "";
         if (document.getElementById('gatewayKey2')) document.getElementById('gatewayKey2').value = data.key2 || "";
         if (document.getElementById('gatewayKey3')) document.getElementById('gatewayKey3').value = data.key3 || "";
-        
+
         if (document.getElementById('input-cf-token')) {
             document.getElementById('input-cf-token').value = data.cloudflareToken || "";
         }
-        
+
         toggleDynamicFields(data.type || 'static');
-        window.updateLabelGateway(); // Panggil fungsi pelabelan agar namanya menyesuaikan gateway tersimpan
-        
+        window.updateLabelGateway();
+
         try {
-            const resQris = await fetch('/api/get-qris');
+            const resQris = await fetch('/api/get-qris?t=' + Date.now());
             const dataQris = await resQris.json();
             if (dataQris.success) {
                 const qrisImg = document.getElementById('qris-preview-img');
@@ -4569,38 +4573,45 @@ async function loadQrisSettings() {
         } catch (e) {}
     } catch (e) {
         console.error("Gagal memuat pengaturan QRIS", e);
+    } finally {
+        window.isQrisLoaded = true;
     }
 }
 
 async function saveQrisSettings(silent = false) {
     try {
+        if (silent && !window.isQrisLoaded) return;
+
         const type = document.getElementById('qrisType') ? document.getElementById('qrisType').value : 'static';
         const gateway = document.getElementById('sys-paymentGateway') ? document.getElementById('sys-paymentGateway').value : 'midtrans';
-        const price = document.getElementById('qrisPrice') ? document.getElementById('qrisPrice').value : 35000;
-        const extraDynamicPrice = document.getElementById('sys-extraPrintPriceDynamic') ? document.getElementById('sys-extraPrintPriceDynamic').value : 15000;
-        
-        // Simpan kunci menggunakan format baru
+        const rawPrice = document.getElementById('qrisPrice') ? document.getElementById('qrisPrice').value : '';
+        const rawExtra = document.getElementById('sys-extraPrintPriceDynamic') ? document.getElementById('sys-extraPrintPriceDynamic').value : '';
+
+        const parsedPrice = parseInt(rawPrice, 10);
+        const parsedExtra = parseInt(rawExtra, 10);
+
         const key1 = document.getElementById('gatewayKey1') ? document.getElementById('gatewayKey1').value : "";
         const key2 = document.getElementById('gatewayKey2') ? document.getElementById('gatewayKey2').value : "";
         const key3 = document.getElementById('gatewayKey3') ? document.getElementById('gatewayKey3').value : "";
-        
-        const cfToken = document.getElementById('input-cf-token') ? document.getElementById('input-cf-token').value : ''; 
+        const cfToken = document.getElementById('input-cf-token') ? document.getElementById('input-cf-token').value : '';
+
+        const payload = {
+            type,
+            gateway,
+            key1,
+            key2,
+            key3,
+            cloudflareToken: cfToken
+        };
+        if (!isNaN(parsedPrice) && parsedPrice > 0) payload.dynamicPrice = parsedPrice;
+        if (!isNaN(parsedExtra) && parsedExtra >= 0) payload.dynamicExtraPrice = parsedExtra;
 
         const res = await fetch('/api/settings/qris', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-                type: type, 
-                gateway: gateway,
-                dynamicPrice: parseInt(price),
-                dynamicExtraPrice: parseInt(extraDynamicPrice),
-                key1: key1,
-                key2: key2,
-                key3: key3,
-                cloudflareToken: cfToken
-            })
+            body: JSON.stringify(payload)
         });
-        
+
         if (!res.ok) throw new Error("API /api/settings/qris tidak ditemukan (404).");
 
         const result = await res.json();
@@ -5315,16 +5326,18 @@ document.addEventListener('DOMContentLoaded', loadQrisSettings);
                 </div>
             `;
 
-            // 2. Live Photo & GIF
-            listHtml += `
-                <div style="${itemStyle}">
-                    <div style="flex:1;">
-                        <div style="font-weight:700; font-size:0.92rem; color:var(--ink);">🎬 Fitur Live Photo &amp; Animasi GIF</div>
-                        <div style="font-size:0.78rem; color:#475569;">Sempat OFF otomatis saat Free. Nyalakan kembali jika dibutuhkan untuk event.</div>
+            // 2. Live Photo & GIF (Khusus Prime)
+            if (isPrime) {
+                listHtml += `
+                    <div style="${itemStyle}">
+                        <div style="flex:1;">
+                            <div style="font-weight:700; font-size:0.92rem; color:var(--ink);">🎬 Fitur Live Photo &amp; Animasi GIF</div>
+                            <div style="font-size:0.78rem; color:#475569;">Sempat OFF otomatis saat Free. Nyalakan kembali jika dibutuhkan untuk event.</div>
+                        </div>
+                        <button type="button" style="${btnMiniStyle}" onclick="lompatDariReactivation('tab-fitur-gif')">Atur GIF</button>
                     </div>
-                    <button type="button" style="${btnMiniStyle}" onclick="lompatDariReactivation('tab-fitur-gif')">Atur GIF</button>
-                </div>
-            `;
+                `;
+            }
 
             // 3. Google Drive
             listHtml += `
@@ -5697,10 +5710,13 @@ fetch('/api/settings?t=' + Date.now()).then(r => r.json()).then(cfg => {
             // ==========================================
            if (tier === 'free') {
                 // 1. Pasang Gembok di Elemen Spesifik
-                pasangGembok('card-fitur-livephoto', 'Fitur Live Photo khusus paket Plus & Prime.');
-                pasangGembok('card-fitur-photogif', 'Fitur Animasi GIF khusus paket Plus & Prime.');
+               pasangGembok('card-fitur-livephoto', 'Fitur Live Photo khusus paket Prime.');
+                pasangGembok('card-fitur-photogif', 'Fitur Animasi GIF khusus paket Prime.');
                 pasangGembok('formTemplateUpload', 'Upload Custom Template khusus paket Plus & Prime.');
-                pasangGembok('formIdleScreen', 'Custom Layar Utama khusus paket Plus & Prime.');
+                // Pasang Gembok di Custom Layar, Live Photo, & GIF (Khusus Prime)
+                pasangGembok('card-fitur-livephoto', 'Fitur Live Photo khusus paket Prime.');
+                pasangGembok('card-fitur-photogif', 'Fitur Animasi GIF khusus paket Prime.');
+                pasangGembok('formIdleScreen', 'Custom Layar Utama khusus paket Prime.');
                 pasangGembok('box-cloud-auto-status', 'Pengiriman Online G-Drive otomatis aktif di paket Plus & Prime.');
                 
                 // Sembunyikan tombol fitur yang tak terpakai
@@ -5739,19 +5755,30 @@ fetch('/api/settings?t=' + Date.now()).then(r => r.json()).then(cfg => {
                     localStorage.setItem('lacasa_downgraded_from_paid', 'true');
                     try {
                         fetch('/api/settings').then(res => res.json()).then(data => {
-                            let butuhUpdate = false;
-                            if (data.global && data.global.cloudStorage !== false) { data.global.cloudStorage = false; butuhUpdate = true; }
-                            if (data.global && data.global.livePhotoEnabled !== false) { data.global.livePhotoEnabled = false; butuhUpdate = true; }
-                            if (data.global && data.global.photoGifEnabled !== false) { data.global.photoGifEnabled = false; butuhUpdate = true; }
-                            if (data.global && data.global.customIdleScreen !== null) {
-                                data.global.customIdleScreen = null; butuhUpdate = true;
-                                const statusIdle = document.getElementById('status-idle-screen');
-                                if (statusIdle) statusIdle.innerHTML = "Bawaan Tema (Default)";
-                            }
-                            if (butuhUpdate) {
-                                fetch('/api/settings', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) });
-                            }
-                        }).catch(e => console.log(e));
+                        let butuhUpdate = false;
+                        if (data.global && data.global.customIdleScreen !== null) {
+                            data.global.customIdleScreen = null;
+                            butuhUpdate = true;
+                            const statusIdle = document.getElementById('status-idle-screen');
+                            if (statusIdle) statusIdle.innerHTML = "Bawaan Tema (Default)";
+                        }
+                        if (data.global && data.global.livePhotoEnabled !== false) {
+                            data.global.livePhotoEnabled = false;
+                            butuhUpdate = true;
+                            const elLive = document.getElementById('sys-livePhoto');
+                            if (elLive) elLive.value = "false";
+                        }
+                        if (data.global && data.global.photoGifEnabled !== false) {
+                            data.global.photoGifEnabled = false;
+                            butuhUpdate = true;
+                            const elGif = document.getElementById('sys-photoGif');
+                            if (elGif) elGif.value = "false";
+                        }
+                        if (butuhUpdate) {
+                            fetch('/api/settings', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) });
+                        }
+                    }).catch(e => console.log(e));
+                        
                         
                         fetch('/api/wa-logout', { method: 'POST' }).catch(e => console.log(e));
 
@@ -6185,9 +6212,8 @@ window.toggleDriveFolderModeUI = function() {};
                     cameraPort: getVal('sys-cameraPort', currentData.global?.cameraPort || ''),
                     liveViewBrightness: parseInt(getVal('sys-brightness', currentData.global?.liveViewBrightness)) || 100,
                     flashWorkaround: getVal('sys-flashWorkaround', currentData.global?.flashWorkaround !== false ? 'true' : 'false') === "true",
-                    livePhotoEnabled: getVal('sys-livePhoto', currentData.global?.livePhotoEnabled ? 'true' : 'false') === "true",
-                    photoGifEnabled: getVal('sys-photoGif', currentData.global?.photoGifEnabled ? 'true' : 'false') === "true",
-                    
+                   livePhotoEnabled: ['prime', 'premium'].includes((window.userTier || localStorage.getItem('saas_user_tier') || 'free').toLowerCase()) && (getVal('sys-livePhoto', currentData.global?.livePhotoEnabled ? 'true' : 'false') === "true"),
+                        photoGifEnabled: ['prime', 'premium'].includes((window.userTier || localStorage.getItem('saas_user_tier') || 'free').toLowerCase()) && (getVal('sys-photoGif', currentData.global?.photoGifEnabled ? 'true' : 'false') === "true"),
                     // ✅ PENGATURAN GOOGLE DRIVE PER SESI & 1 FOLDER CAMPUR (TERSIMPAN PERMANEN)
                     cloudStorage: ['plus', 'basic', 'prime', 'premium'].includes((window.userTier || localStorage.getItem('saas_user_tier') || 'free').toLowerCase()),
                     driveFolderMode: getVal('sys-driveFolderMode', currentData.global?.driveFolderMode || 'per_session'),
@@ -6311,6 +6337,15 @@ dashboardLayout: currentData.global?.dashboardLayout || 'sidebar',
                     tampilkanIndikatorAutoSave("☁️ QRIS Tersimpan Otomatis", "#10b981");
                 });
             } else {
+                el.addEventListener('input', () => {
+                    if (debounceTimerQris) clearTimeout(debounceTimerQris);
+                    debounceTimerQris = setTimeout(async () => {
+                        debounceTimerQris = null;
+                        tampilkanIndikatorAutoSave("⏳ Menyimpan QRIS...", "#3b82f6");
+                        await saveQrisSettings(true);
+                        tampilkanIndikatorAutoSave("☁️ QRIS Tersimpan Otomatis", "#10b981");
+                    }, 600);
+                });
                 el.addEventListener('blur', async () => {
                     if (debounceTimerQris) {
                         clearTimeout(debounceTimerQris);
